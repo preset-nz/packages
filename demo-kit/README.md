@@ -10,6 +10,7 @@ Swift tools in `swift/`, built to `../target/demo/`:
 | `ui` | `ui move x y`, `click`, `dclick`, `drag x1 y1 x2 y2 [ms]`, `type "text"`, `key <code> [cmd\|shift\|opt\|ctrl…]`, `hold <code> <ms>`, `scroll x y dy [steps]`, `pos` |
 | `rec` | `rec <out.mov> <seconds> [x y w h] [--no-audio]`: ScreenCaptureKit, 2×, 60 fps, with system audio unless `--no-audio` |
 | `display` | `display` prints the mode; `display <w> <h>` switches to that 2× mode, for this login |
+| `mock` | `mock <spec.json>`: a sketched dialog floating over the app, catching its own clicks. stdin: `show <n>`, `move x y w h`, `hide`, `quit`; stdout: `screen <n>` on each change. Escape or a closed stdin exits |
 | `label` | `label <text> <out.png> <height px> [background hex\|-] [text hex] [font]`: a caption plate as a PNG |
 
 `demokit/` is Python 3.11+, standard library only: `Tools` (the tools and System Events menus, `stage`, `relaunch`, `display_restored`), `Take` (records, and writes `<out>.json`) and `edit` (cuts the take).
@@ -44,6 +45,20 @@ edit(out, title="…", description="…")
 Launching the app (its command and readiness probe) and canvas mapping stay in the app. A Save panel is a remote service window: `ui key` never reaches it, so `Tools.save_panel(path)` drives it through System Events (`keystroke`, `key_code`).
 
 `edit(..., end_still=("end.png", 3))` holds an image after the last frame (letterboxed on #1a1a1a, the mark over it, silence under it with audio). `python3 -m demokit.edit <take.mov> [--plate hex] [--title …] [--end-still PATH --end-seconds N]` recuts from the `.json`.
+
+## Mock dialogs
+
+`mock` floats a planned dialog, drawn in Balsamiq, over the real app during a take. The panel is borderless, non-activating and above normal windows; a click lands on the sketch and never on the app below.
+
+```json
+{"frame": [x, y, w, h],
+ "screens": [{"image": "/abs/1-prompt.png", "hotspots": [{"rect": [x, y, w, h], "goto": 1}]}],
+ "start": 0}
+```
+
+`frame` is in screen points, top-left origin, like `ax window`. Each PNG is a Balsamiq export, 1x or 2x, aspect-fitted into the frame; a hotspot `rect` is in that PNG's pixel space. A click in a hotspot crossfades (150 ms) to its `goto` screen and prints `screen <n>`; a click elsewhere does nothing. Hotspots usually come from the Balsamiq file's Button controls that link to another wireframe: `python3 -m demokit.bmpr_hotspots file.bmpr exports/ spec.json` writes the spec from the `.bmpr` and a folder of `<wireframe name>.png` exports (its docstring has the crop assumption).
+
+From a take: `m = tools.mock("spec.json")`, then `m.show(n)`, `m.wait_screen(n, timeout)` (a click through a hotspot reports the same line), `m.close()`.
 
 ## The take file
 

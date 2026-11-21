@@ -7,13 +7,84 @@ import contextlib
 import os
 import pathlib
 import subprocess
+import queue
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator
 
 
 def _osa_quote(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+class MockHandle:
+    """A running `mock` process, driven by its line protocol: commands in on stdin,
+    `screen <n>` lines out on stdout. `proc` is anything Popen-shaped with text pipes."""
+
+    def __init__(self, proc):
+        self.proc = proc
+        self.screen: int | None = None
+        self._seen: queue.Queue[int] = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        try:
+            for line in self.proc.stdout:
+                parts = line.split()
+                if len(parts) == 2 and parts[0] == "screen" and parts[1].isdigit():
+                    self.screen = int(parts[1])
+                    self._seen.put(self.screen)
+        except ValueError:  # closed under us
+            pass
+
+    def send(self, line: str) -> None:
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def show(self, n: int) -> None:
+        self.send(f"show {n}")
+
+    def move(self, x: int, y: int, w: int, h: int) -> None:
+        self.send(f"move {x} {y} {w} {h}")
+
+    def hide(self) -> None:
+        self.send("hide")
+
+    def wait_screen(self, n: int, timeout: float = 10.0) -> None:
+        """Blocks until the panel reports screen `n` (a click in a hotspot, or `show`).
+        Screens reported before the call count: they are read in order, so a
+        click that went through earlier is not missed."""
+        end = time.monotonic() + timeout
+        while True:
+            left = end - time.monotonic()
+            try:
+                if self._seen.get(timeout=max(left, 0)) == n:
+                    return
+            except queue.Empty:
+                raise TimeoutError(f"mock never reached screen {n} in {timeout} s") from None
+
+    def close(self) -> None:
+        try:
+            self.send("quit")
+            self.proc.stdin.close()
+        except (BrokenPipeError, ValueError, OSError):
+            pass
+        try:
+            self.proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        for f in (self.proc.stdout,):
+            try:
+                f.close()
+            except (ValueError, OSError):
+                pass
+
+    def __enter__(self) -> "MockHandle":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
 
 class Tools:
@@ -41,6 +112,13 @@ class Tools:
 
     def ui(self, *args) -> None:
         subprocess.run([self.bin / "ui", *map(str, args)], check=True)
+
+    def mock(self, spec_path: pathlib.Path | str) -> MockHandle:
+        """Starts `mock` on a spec: a sketched dialog floating over the app, which
+        catches the clicks. Drive it with `show`, `wait_screen`, `close`."""
+        proc = subprocess.Popen([self.bin / "mock", str(spec_path)], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True, bufsize=1)
+        return MockHandle(proc)
 
     def click(self, name: str, n: int = 1) -> None:
         x, y, *_ = self.ax("find", name, n)
