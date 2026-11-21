@@ -56,9 +56,13 @@ class Take:
             self._rec.wait(timeout=30)
             raise SystemExit(f"rec: {line or 'no output'}")
         self._t0 = time.monotonic()
+        if self.tools.light is not None:
+            self.tools.light.set("rec", "recording")
         return self
 
     def __exit__(self, *exc) -> None:
+        if self.tools.light is not None:
+            self.tools.light.set("drive", "stopping the recording")
         self._rec.send_signal(signal.SIGINT)
         try:
             self._rec.wait(timeout=30)
@@ -77,11 +81,13 @@ class Take:
     def chapter(self, title: str) -> None:
         """A chapter starting now."""
         self.chapters.append((self.now(), title))
+        self.tools.status(title)
 
     @contextlib.contextmanager
     def wait(self, label: str = "") -> Iterator[None]:
         """A stretch the edit speeds up, labelled on its plate."""
         start = self.now()
+        self.tools.status(f"waiting: {label}" if label else "waiting")
         try:
             yield
         finally:

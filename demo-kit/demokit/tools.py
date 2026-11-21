@@ -18,6 +18,30 @@ def _osa_quote(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+class LightHandle:
+    """The menu-bar recording light (`light`): `set("rec"|"drive"|"idle", text)`. Never raises:
+    a light that died must not stop a take."""
+
+    def __init__(self, proc):
+        self.proc = proc
+        self.state = "drive"
+
+    def set(self, state: str, text: str = "") -> None:
+        self.state = state
+        try:
+            self.proc.stdin.write(f"{state} {text}".rstrip() + "\n")
+            self.proc.stdin.flush()
+        except (BrokenPipeError, ValueError, OSError):
+            pass
+
+    def close(self) -> None:
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001 - best effort on the way out
+            self.proc.kill()
+
+
 class MockHandle:
     """A running `mock` process, driven by its line protocol: commands in on stdin,
     `screen <n>` lines out on stdout. `proc` is anything Popen-shaped with text pipes."""
@@ -95,11 +119,18 @@ class Tools:
         self.process = process
         self.bundle_id = bundle_id
         self.env = {**os.environ, "DEMO_APP_NAME": process, "DEMO_BUNDLE_ID": bundle_id}
+        # Every ax and ui call fails the take after this many seconds, rather than sitting there.
+        self.call_timeout = 15
+        self.light: LightHandle | None = None
 
     # -- ax, ui, display ---------------------------------------------------
 
     def ax_raw(self, *args) -> subprocess.CompletedProcess:
-        return subprocess.run([self.bin / "ax", *map(str, args)], capture_output=True, text=True, env=self.env)
+        try:
+            return subprocess.run([self.bin / "ax", *map(str, args)], capture_output=True, text=True,
+                                  env=self.env, timeout=self.call_timeout)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"ax {' '.join(map(str, args))}: no answer in {self.call_timeout} s (the app may be hung)")
 
     def ax(self, *args) -> list[int]:
         # A webview rebuilds its tree as it renders: a miss is retried briefly.
@@ -111,7 +142,29 @@ class Tools:
         raise SystemExit(f"ax {' '.join(map(str, args))}: {out.stderr.strip()}")
 
     def ui(self, *args) -> None:
-        subprocess.run([self.bin / "ui", *map(str, args)], check=True)
+        # A drag's own duration (ms) is in its args; the time-out leaves room for it.
+        try:
+            subprocess.run([self.bin / "ui", *map(str, args)], check=True, timeout=self.call_timeout + 30)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"ui {' '.join(map(str, args))}: no answer in {self.call_timeout + 30} s")
+
+    def start_light(self) -> LightHandle:
+        """Starts the menu-bar recording light. `status` updates it; `Take` turns it red."""
+        if self.light is None:
+            proc = subprocess.Popen([self.bin / "light"], stdin=subprocess.PIPE, text=True, bufsize=1)
+            self.light = LightHandle(proc)
+            self.light.set("drive", "starting")
+        return self.light
+
+    def status(self, text: str) -> None:
+        """Names the current step on the light, keeping its colour (red while recording)."""
+        if self.light is not None:
+            self.light.set(self.light.state, text)
+
+    def stop_light(self) -> None:
+        if self.light is not None:
+            self.light.close()
+            self.light = None
 
     def mock(self, spec_path: pathlib.Path | str) -> MockHandle:
         """Starts `mock` on a spec: a sketched dialog floating over the app, which
@@ -139,11 +192,14 @@ class Tools:
 
     @contextlib.contextmanager
     def display_restored(self) -> Iterator[list[int]]:
-        """Puts the display back as it was however the run ends."""
+        """Puts the display back as it was however the run ends, with the menu-bar
+        recording light on for the whole run."""
         before = self.display()
+        self.start_light()
         try:
             yield before
         finally:
+            self.stop_light()
             self.display(*before[:2])
 
     # -- System Events -----------------------------------------------------

@@ -70,3 +70,32 @@ class Spawn(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class LightTest(unittest.TestCase):
+    def test_protocol_and_status(self):
+        """The light gets a line per state change; status keeps the colour; a dead light never raises."""
+        import io
+        import tempfile
+
+        from demokit.tools import LightHandle, Tools
+
+        class Proc:
+            def __init__(self):
+                self.stdin = io.StringIO()
+
+            def wait(self, timeout=None):
+                return 0
+
+            def kill(self):
+                pass
+
+        tools = Tools(tempfile.mkdtemp(), process="x", bundle_id="x.y")
+        proc = Proc()
+        tools.light = LightHandle(proc)
+        tools.light.set("rec", "recording")
+        tools.status("Step 2")
+        self.assertEqual(proc.stdin.getvalue().splitlines(), ["rec recording", "rec Step 2"])
+        proc.stdin.close()
+        tools.status("after close")  # must not raise
