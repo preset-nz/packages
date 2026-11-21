@@ -11,6 +11,7 @@ Swift tools in `swift/`, built to `../target/demo/`:
 | `rec` | `rec <out.mov> <seconds> [x y w h] [--no-audio]`: ScreenCaptureKit, 2×, 60 fps, with system audio unless `--no-audio` |
 | `display` | `display` prints the mode; `display <w> <h>` switches to that 2× mode, for this login |
 | `mock` | `mock <spec.json>`: a sketched dialog floating over the app, catching its own clicks. stdin: `show <n>`, `move x y w h`, `hide`, `quit`; stdout: `screen <n>` on each change. Escape or a closed stdin exits |
+| `light` | `light`: a recording light in the menu bar. stdin: `rec <step>` (red), `drive <step>` (amber, driving without recording), `idle <step>` (grey), `quit`. The title shows seconds since the last line, with `?` past 30 s. `Tools.display_restored()` keeps it on for a run; `Take` and `Tools.status()` feed it |
 | `label` | `label <text> <out.png> <height px> [background hex\|-] [text hex] [font]`: a caption plate as a PNG |
 
 `demokit/` is Python 3.11+, standard library only: `Tools` (the tools and System Events menus, `stage`, `relaunch`, `display_restored`), `Take` (records, and writes `<out>.json`) and `edit` (cuts the take).
