@@ -34,7 +34,7 @@ for s in rawScreens {
           let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { fail("mock: can't read image \(s["image"] ?? "?")") }
     var hs: [Hotspot] = []
     for h in (s["hotspots"] as? [[String: Any]] ?? []) {
-        guard let r = rect4(h["rect"]), let g = (h["goto"] as? NSNumber)?.intValue, g >= 0, g < rawScreens.count
+        guard let r = rect4(h["rect"]), let g = (h["goto"] as? NSNumber)?.intValue, g >= -1, g < rawScreens.count
         else { fail("mock: bad hotspot in \(path)") }
         hs.append(Hotspot(rect: r, goto: g))
     }
@@ -68,6 +68,7 @@ final class Sketch: NSView {
         return (CGPoint(x: (bounds.width - CGFloat(img.width) * s) / 2, y: (bounds.height - CGFloat(img.height) * s) / 2), s)
     }
     func go(_ n: Int) {
+        if n == -1 { print("quit"); exit(0) } // a hotspot with goto -1 closes the mock (its close box)
         guard n >= 0, n < screens.count else { return }
         if n != current {
             let t = CATransition(); t.type = .fade; t.duration = 0.15

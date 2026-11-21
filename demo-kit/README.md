@@ -57,7 +57,7 @@ Launching the app (its command and readiness probe) and canvas mapping stay in t
  "start": 0}
 ```
 
-`frame` is in screen points, top-left origin, like `ax window`. Each PNG is a Balsamiq export, 1x or 2x, aspect-fitted into the frame; a hotspot `rect` is in that PNG's pixel space. A click in a hotspot crossfades (150 ms) to its `goto` screen and prints `screen <n>`; a click elsewhere does nothing. Hotspots usually come from the Balsamiq file's Button controls that link to another wireframe: `python3 -m demokit.bmpr_hotspots file.bmpr exports/ spec.json` writes the spec from the `.bmpr` and a folder of `<wireframe name>.png` exports (its docstring has the crop assumption).
+`frame` is in screen points, top-left origin, like `ax window`. Each PNG is a Balsamiq export, 1x or 2x, aspect-fitted into the frame; a hotspot `rect` is in that PNG's pixel space. A click in a hotspot crossfades (150 ms) to its `goto` screen and prints `screen <n>`; `goto: -1` quits (put one on the dialog's close box: Escape doesn't reach a non-activating panel); a click elsewhere does nothing. Hotspots usually come from the Balsamiq file's Button controls that link to another wireframe: `python3 -m demokit.bmpr_hotspots file.bmpr exports/ spec.json` writes the spec from the `.bmpr` and a folder of `<wireframe name>.png` exports (its docstring has the crop assumption).
 
 From a take: `m = tools.mock("spec.json")`, then `m.show(n)`, `m.wait_screen(n, timeout)` (a click through a hotspot reports the same line), `m.close()`.
 
