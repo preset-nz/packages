@@ -273,15 +273,27 @@ class Tools:
         self.key_code(36)
 
     def open_panel(self, path: pathlib.Path | str, settle: float = 1.0) -> None:
-        """Opens `path` through the open Open panel: the whole path typed into Go to Folder,
-        which selects the file, then Return to open it. As `save_panel`, the "/" goes first."""
+        """Opens `path` through the open Open panel. A folder (a folder chooser's) is typed
+        whole into Go to Folder, then Return to choose it. A file's folder is typed into Go to
+        Folder, then its name is typed to select it in the list, then Return to open it: Go to
+        Folder completes a file's whole path to a longer sibling (`a.oblique` to the folder
+        `a.oblique.splat/`, 2026-11-22). As `save_panel`, the "/" goes first."""
         path = pathlib.Path(path)
         time.sleep(settle)
         self.keystroke("/")
         time.sleep(settle)
-        self.keystroke(str(path).lstrip("/"))
+        if path.is_dir():
+            self.keystroke(str(path).lstrip("/"))
+            time.sleep(settle)
+            self.key_code(36)  # Go to
+            time.sleep(settle)
+            self.key_code(36)  # Open
+            return
+        self.keystroke(f"{path.parent}/".lstrip("/"))
+        time.sleep(settle)  # Go to Folder suggests before it takes Return
+        self.key_code(36)  # Go to: the folder
         time.sleep(settle)
-        self.key_code(36)  # Go to: selects the file
+        self.keystroke(path.name)  # type-select: the file, not a longer sibling
         time.sleep(settle)
         self.key_code(36)  # Open
 

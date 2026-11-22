@@ -100,5 +100,93 @@ class Graph(unittest.TestCase):
         self.assertIn("[3:v]overlay=x=80", g)  # two plates, then the mark
 
 
+class Join(unittest.TestCase):
+    STUDIO = e.CardStyle(background="f2ede6", ink="111010", plate="-", font="Anton-Regular", size=150,
+                         tracking=0.08, uppercase=True, meta_ink="2b7c76", meta_size=30,
+                         accents=("00aeef", "ec008c", "fff200"), mark=False)
+    TITLE = e.Card("Generated parts", 3, meta="OBLIQUE · PRESET.NZ", style=STUDIO)
+    PAUSE = e.Card("Real: in Oblique", 2.5)
+    END = e.Card(seconds=4, image="page.png", chapter="The finished page")
+
+    def parts(self):
+        return [self.TITLE, self.PAUSE, "shot-1-edit.mp4", "shot-2-edit.mp4", self.END]
+
+    def test_marks(self):
+        own = [[], [], [(0.0, "Paper")], [(0.0, "Skull"), (5.0, "Posing, at 6×")], []]
+        marks = e.join_marks(self.parts(), [3, 2.5, 10.0, 20.0, 4], own)
+        self.assertEqual(marks, [(0.0, "Generated parts"), (3.0, "Real: in Oblique"), (5.5, "Paper"),
+                                 (15.5, "Skull"), (20.5, "Posing, at 6×"), (35.5, "The finished page")])
+
+    def test_untitled_card_has_no_chapter(self):
+        marks = e.join_marks([e.Card(seconds=2), "a.mp4"], [2, 5.0], [[], [(0.0, "A")]])
+        self.assertEqual(marks, [(2.0, "A")])
+
+    def test_inputs(self):
+        # shots 0 and 1; the title's line 2 and meta 3; the pause's line 4; the end's picture 5
+        self.assertEqual(e.card_inputs(self.parts()), [
+            {"line": 2, "meta": 3, "image": None},
+            {"line": 4, "meta": None, "image": None},
+            {"line": None, "meta": None, "image": 5},
+        ])
+
+    def test_layout_stack(self):
+        lay = e.card_layout(self.TITLE, (1920, 1200), (1160, 220), (420, 40), None)
+        # line, gap 42, rule 6, gap 36, meta: 344 px, centred
+        self.assertEqual(lay["line"], (380, 428))
+        self.assertEqual([r[:2] for r in lay["rule"]], [(886, 690), (938, 690), (990, 690)])
+        self.assertEqual(lay["rule"][1][4], "ec008c")
+        self.assertEqual(lay["meta"], (750, 732))
+        self.assertNotIn("image", lay)
+
+    def test_layout_picture(self):
+        lay = e.card_layout(self.END, (1920, 1200), None, None, (2464, 1540))
+        self.assertEqual(lay["image"], (288, 180, 1344, 840))  # 70% of the frame
+        with_meta = e.card_layout(e.Card(image="p.png", meta="m"), (1920, 1200), None, (400, 40), (2464, 1540))
+        x, y, w, h = with_meta["image"]
+        self.assertEqual(h, 740)  # 840 less the meta line and its gap
+        self.assertEqual(with_meta["meta"], ((1920 - 400) // 2, y + h + 60))
+
+    def test_no_rule_without_both_lines(self):
+        lay = e.card_layout(e.Card("x", style=self.STUDIO), (1920, 1200), (300, 200), None, None)
+        self.assertNotIn("rule", lay)
+        self.assertEqual(lay["line"], (810, 500))
+
+    def test_graph(self):
+        parts = self.parts()
+        lays = [e.card_layout(self.TITLE, (1920, 1200), (1160, 220), (420, 40), None),
+                e.card_layout(self.PAUSE, (1920, 1200), (600, 96), None, None),
+                e.card_layout(self.END, (1920, 1200), None, None, (2464, 1540))]
+        g = e.join_graph(parts, (1920, 1200), layouts=lays)
+        self.assertIn("[0:v]scale=1920:1200:force_original_aspect_ratio=decrease", g)
+        self.assertIn("color=c=0xf2ede6:s=1920x1200:r=60:d=3[bg0]", g)
+        self.assertIn("[bg0][2:v]overlay=x=380:y=428[cl0]", g)
+        self.assertIn("[cl0][3:v]overlay=x=750:y=732[cm0]", g)
+        self.assertIn("[cm0]null,drawbox=x=886:y=690:w=44:h=6:color=0x00aeef:t=fill", g)
+        # the mark (input 6) only on the cards that show it: the pause and the end
+        self.assertIn("[6:v]scale=trunc(iw/4)*2:trunc(ih/4)*2,split=2[mk1][mk2]", g)
+        self.assertIn("color=c=0x1a1a1a:s=1920x1200:r=60:d=2.5[bg1]", g)
+        self.assertIn("[5:v]scale=1344:840[im4]", g)
+        self.assertIn("[bg4][im4]overlay=x=288:y=180[ci4]", g)
+        self.assertIn("trim=duration=4,setpts=PTS-STARTPTS[p4]", g)
+        self.assertTrue(g.endswith("[p0][p1][p2][p3][p4]concat=n=5:v=1:a=0[v]"))
+        self.assertNotIn("anullsrc", g)
+
+    def test_graph_sound(self):
+        parts = [self.PAUSE, "a.mp4", "b.mp4"]
+        g = e.join_graph(parts, (1920, 1200), audio=[False, True, False], durations=[2.5, 10.0, 7.25])
+        self.assertIn("[0:a]aresample=48000", g)
+        self.assertIn("anullsrc=r=48000:cl=stereo,atrim=duration=2.5,asetpts=PTS-STARTPTS[q0]", g)
+        self.assertIn("anullsrc=r=48000:cl=stereo,atrim=duration=7.250,asetpts=PTS-STARTPTS[q2]", g)
+        self.assertTrue(g.endswith("[p0][q0][p1][q1][p2][q2]concat=n=3:v=1:a=1[v][a]"))
+        with self.assertRaises(ValueError):
+            e.join_graph(parts, (1920, 1200), audio=[False, True, False])
+
+    def test_style_from_dict(self):
+        st = e.CardStyle.from_dict({"font_file": "~/fonts/Anton.ttf", "accents": ["00aeef"], "mark": False})
+        self.assertTrue(st.font_file.endswith("/fonts/Anton.ttf") and not st.font_file.startswith("~"))
+        self.assertEqual(st.accents, ("00aeef",))
+        self.assertEqual(e.CardStyle.from_dict(None), e.CardStyle())
+
+
 if __name__ == "__main__":
     unittest.main()

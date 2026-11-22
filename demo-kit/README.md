@@ -12,7 +12,7 @@ Swift tools in `swift/`, built to `../target/demo/`:
 | `display` | `display` prints the mode; `display <w> <h>` switches to that 2× mode, for this login |
 | `mock` | `mock <spec.json>`: a sketched dialog floating over the app, catching its own clicks. stdin: `show <n>`, `move x y w h`, `hide`, `quit`; stdout: `screen <n>` on each change. Escape or a closed stdin exits |
 | `light` | `light`: a recording light in the menu bar. stdin: `rec <step>` (red), `drive <step>` (amber, driving without recording), `idle <step>` (grey), `quit`. The title shows seconds since the last line, with `?` past 30 s. `Tools.display_restored()` keeps it on for a run; `Take` and `Tools.status()` feed it |
-| `label` | `label <text> <out.png> <height px> [background hex\|-] [text hex] [font]`: a caption plate as a PNG |
+| `label` | `label <text> <out.png> <height px> [background hex\|-] [text hex] [font] [font file\|-] [tracking em]`: a caption plate as a PNG. A font file is registered for `label` alone (never installed); an unknown font name fails rather than falling back |
 
 `demokit/` is Python 3.11+, standard library only: `Tools` (the tools and System Events menus, `stage`, `relaunch`, `display_restored`), `Take` (records, and writes `<out>.json`) and `edit` (cuts the take).
 
@@ -46,6 +46,12 @@ edit(out, title="…", description="…")
 Launching the app (its command and readiness probe) and canvas mapping stay in the app. A Save panel is a remote service window: `ui key` never reaches it, so `Tools.save_panel(path)` drives it through System Events (`keystroke`, `key_code`).
 
 `edit(..., end_still=("end.png", 3))` holds an image after the last frame (letterboxed on #1a1a1a, the mark over it, silence under it with audio). `python3 -m demokit.edit <take.mov> [--plate hex] [--title …] [--end-still PATH --end-seconds N]` recuts from the `.json`.
+
+## Shots and cards
+
+A take recorded as shots (each continuing from the app file the shot before it saved, so one shot can be recorded again on its own) is cut shot by shot with `edit`, then joined with `edit_shots(parts, out, title=…, description=…)`. `parts` is the ordered list of the cut shots (`-edit.mp4`) and `Card`s, so a later half (another app's shots, its own cards) slots in anywhere. The joined file carries each shot's chapters moved to where it starts, a chapter per titled card, and a poster from the last card.
+
+A `Card` holds a line (`text`), a picture (`image`, a PNG: the finished page, say) and a small `meta` line, any of them, stacked and centred for `seconds`. Its `CardStyle` sets the look: by default the captions' plate on #1a1a1a with the mark; `plate="-"` sets the line as type alone, in any font (`font_file` registers a font that isn't installed, for `label` only), with a short rule of `accents` between the line and the meta line. Flat colours, no texture, so H.264 keeps the cards clean. `CardStyle.from_dict` reads one from a take's JSON.
 
 ## Mock dialogs
 
