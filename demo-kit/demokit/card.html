@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- A demo card in the preset.nz website's print look (Georg, 2026-11-22: "the webpage's heading
+     looks good, the card looks cheap"). The rules are the site's own (`sites/studio-site/src/
+     styles/global.css`, .hero-title and .rotor-word), scaled to the frame. demokit/htmlcard.py
+     fills in the fields and screenshots it with headless Chrome. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "Anton"; src: url({{font_display}}); }
+@font-face { font-family: "Plex Mono"; src: url({{font_meta}}); font-weight: 300; }
+:root {
+  --ink: #111010;
+  --paper: #f2ede6;
+  --a1: {{a1}};          /* the three accents, as the site's legend dots */
+  --a2: {{a2}};
+  --a3: {{a3}};
+  --ghost-l: {{ghost_l}}; /* the plates' ghosts, left and right */
+  --ghost-r: {{ghost_r}};
+  --meta: {{meta_ink}};
+  --u: calc({{width}}px / 1920);  /* one px of the 1920 frame */
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: {{width}}px; height: {{height}}px; overflow: hidden; }
+body { background: var(--paper); color: var(--ink); position: relative; }
+
+/* register marks, as the site's page corners */
+.mark { position: absolute; width: calc(48 * var(--u)); height: calc(48 * var(--u)); }
+.mark::before, .mark::after { content: ""; position: absolute; background: var(--ink); opacity: .72; }
+.mark::before { left: 0; right: 0; top: 50%; height: calc(1.5 * var(--u)); }
+.mark::after { top: 0; bottom: 0; left: 50%; width: calc(1.5 * var(--u)); }
+.tl { left: calc(36 * var(--u)); top: calc(36 * var(--u)); }
+.tr { right: calc(36 * var(--u)); top: calc(36 * var(--u)); }
+.bl { left: calc(36 * var(--u)); bottom: calc(36 * var(--u)); }
+.br { right: calc(36 * var(--u)); bottom: calc(36 * var(--u)); }
+
+.block { position: absolute; left: calc(150 * var(--u)); right: calc(150 * var(--u));
+         top: 50%; transform: translateY(-58%); }
+
+/* the site's .hero-title: two lines biting into each other, the plates a hair out */
+.title {
+  font-family: "Anton", Impact, sans-serif;
+  font-size: calc({{size}} * var(--u));
+  line-height: .66;
+  letter-spacing: .005em;
+  text-transform: uppercase;
+  text-shadow:
+    calc(-4.5 * var(--u)) 0 0 var(--ghost-l),
+    calc(4.5 * var(--u)) 0 0 var(--ghost-r),
+    calc(1.5 * var(--u)) calc(3 * var(--u)) 0 rgba(0, 0, 0, .12);
+}
+.title span { display: block; position: relative; width: max-content; }
+.title span + span { margin-left: .34em; }
+/* the second line's own plates, multiplied over the ink, as .rotor-word */
+.title span + span::before, .title span + span::after {
+  content: attr(data-word); position: absolute; inset: 0; mix-blend-mode: multiply;
+  text-shadow: none;
+}
+.title span + span::before { color: var(--ghost-l); transform: translateX(calc(-2.5 * var(--u))); }
+.title span + span::after { color: var(--ghost-r); transform: translateX(calc(2.5 * var(--u))); }
+
+.dots { display: flex; gap: calc(14 * var(--u)); margin-top: calc(70 * var(--u)); }
+.dots i { width: calc(22 * var(--u)); height: calc(22 * var(--u)); border-radius: 50%; }
+.dots i:nth-child(1) { background: var(--a1); }
+.dots i:nth-child(2) { background: var(--a2); }
+.dots i:nth-child(3) { background: var(--a3); }
+.meta {
+  font-family: "Plex Mono", monospace; font-weight: 300;
+  font-size: calc({{meta_size}} * var(--u)); letter-spacing: .18em; text-transform: uppercase;
+  color: var(--meta); margin-top: calc(26 * var(--u));
+}
+
+/* the site's rule under the hero, and its second pass a hair off */
+.rule { position: absolute; left: calc(120 * var(--u)); right: calc(48 * var(--u));
+        bottom: calc(150 * var(--u)); height: calc(3 * var(--u)); background: var(--ink); }
+.rule::after { content: ""; position: absolute; left: calc(30 * var(--u)); right: calc(14 * var(--u));
+               top: calc(6 * var(--u)); height: calc(2 * var(--u)); background: var(--ink);
+               opacity: .85; }
+
+/* a picture card: framed as the site's app cards, a black frame up-left, a coloured one down-right */
+.picture { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); }
+.picture img { display: block; height: calc({{image_height}} * var(--u)); }
+.picture::before, .picture::after { content: ""; position: absolute; pointer-events: none; }
+.picture::before { inset: calc(-22 * var(--u)) calc(-14 * var(--u)) calc(-10 * var(--u)) calc(-22 * var(--u));
+                   border: calc(2 * var(--u)) solid var(--ink); }
+.picture::after { inset: calc(-12 * var(--u)) calc(-24 * var(--u)) calc(-22 * var(--u)) calc(-12 * var(--u));
+                  border: calc(2 * var(--u)) solid var(--a3); opacity: .8; }
+.picture-meta { position: absolute; left: 0; right: 0; bottom: calc(120 * var(--u)); text-align: center; }
+.picture-meta .meta { margin: 0; }
+</style>
+</head>
+<body>
+<div class="mark tl"></div><div class="mark tr"></div><div class="mark bl"></div><div class="mark br"></div>
+{{body}}
+</body>
+</html>

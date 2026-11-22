@@ -318,6 +318,8 @@ class Card:
     chapter: str | None = None
     size: int | None = None
     style: CardStyle = CardStyle()
+    # the picture is the whole card, edge to edge (a card rendered elsewhere: `htmlcard`)
+    fill: bool = False
 
     def title(self) -> str:
         return self.chapter if self.chapter is not None else self.text
@@ -337,6 +339,8 @@ def card_layout(card: Card, size: tuple[int, int], line: tuple[int, int] | None,
     stacked and centred. Returns {"image": (x, y, w, h), "line": (x, y), "rule": [(x, y, w, h,
     colour)], "meta": (x, y)} with only the parts the card has."""
     w, h = size
+    if card.fill and image:
+        return {"image": (0, 0, w, h)}
     accents = card.style.accents if line and meta else ()
     bar_w, bar_h, bar_gap = RULE
     rule = (len(accents) * bar_w + (len(accents) - 1) * bar_gap, bar_h) if accents else None

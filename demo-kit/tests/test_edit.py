@@ -141,6 +141,18 @@ class Join(unittest.TestCase):
         g = e.join_graph(parts, (1920, 1200), layouts=[{"line": (100, 200), "meta": (100, 400)}])
         self.assertLess(g.index("[3:v]overlay=x=105:y=204"), g.index("[1:v]overlay=x=100:y=200"))
 
+    def test_fill_card_is_the_frame(self):
+        card = e.Card(seconds=3, image="card.png", fill=True)
+        self.assertEqual(e.card_layout(card, (1920, 1200), None, None, (1920, 1200)),
+                         {"image": (0, 0, 1920, 1200)})
+
+    def test_html_card_page(self):
+        import demokit.htmlcard as hc
+        look = hc.Look(__file__, __file__)  # any file stands in for a font here
+        page = hc.page(look, (1920, 1200), ["Generated", "parts"], "OBLIQUE · PRESET.NZ")
+        self.assertIn('<span data-word="parts">parts</span>', page)
+        self.assertNotIn("{{", page)
+
     def test_print_marks(self):
         card = e.Card("T", 3, style=self.PRINT)
         boxes = e.print_marks(card, (1920, 1200), {"line": (0, 0)})
