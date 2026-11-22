@@ -19,13 +19,31 @@ func mouse(_ t: CGEventType, _ p: CGPoint, clicks: Int64 = 1) {
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
     post(e)
 }
+// A hand's move, not a plotter's (Georg, 2026-11-22: "add some ease functions to the moves"):
+// - its time grows with the distance, as Fitts's law has it: `GLIDE` is a move of about 600
+//   points, a short hop takes under half of that, and nothing takes more than 1.6 times it;
+// - it starts quick and settles slowly: minimum jerk on a time warped by f^0.75, so the speed
+//   peaks about a third of the way in rather than halfway;
+// - it bows a little off the straight line, to one side chosen from the move itself (no
+//   randomness), so the same take moves the same way.
+// A drag keeps the time it's given and bows less, so a slider's thumb stays on its track.
+func reach(_ d: Double) -> Double {
+    min(1.6, 0.35 + 0.65 * log2(1 + d / 40) / log2(1 + 600 / 40))
+}
 func glide(from: CGPoint, to: CGPoint, ms: Double, type: CGEventType) {
-    let steps = max(2, Int(ms / 8))
+    let dx = to.x - from.x, dy = to.y - from.y, d = hypot(dx, dy)
+    let drag = type != .mouseMoved
+    let total = drag ? ms : ms * reach(d)
+    let side: Double = (Int(from.x + from.y + to.x) & 1) == 0 ? 1 : -1
+    let bow = side * min(drag ? 0.025 * d : 0.07 * d, drag ? 10 : 36)
+    let nx = d > 0 ? -dy / d : 0, ny = d > 0 ? dx / d : 0
+    let steps = max(2, Int(total / 8))
     for i in 1...steps {
-        let f = Double(i) / Double(steps)
-        let s = f * f * (3 - 2 * f)
-        mouse(type, CGPoint(x: from.x + (to.x - from.x) * s, y: from.y + (to.y - from.y) * s))
-        usleep(useconds_t(ms * 1000 / Double(steps)))
+        let u = pow(Double(i) / Double(steps), 0.75)
+        let s = u * u * u * (10 - 15 * u + 6 * u * u)
+        let off = bow * sin(Double.pi * s)
+        mouse(type, CGPoint(x: from.x + dx * s + nx * off, y: from.y + dy * s + ny * off))
+        usleep(useconds_t(total * 1000 / Double(steps)))
     }
 }
 func here() -> CGPoint { CGEvent(source: nil)?.location ?? .zero }
