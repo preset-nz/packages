@@ -279,12 +279,24 @@ class CardStyle:
     meta_tracking: float = 0.0
     accents: tuple[str, ...] = ()
     mark: bool = True
+    # The website's print look (Georg, 2026-11-22: "cards should be more like the webpage"):
+    # the line again in other inks behind it, a little out of register, as (ink, dx, dy) px;
+    shadows: tuple[tuple[str, int, int], ...] = ()
+    # crosshair register marks in the corners, and a hand-ruled double line across the foot
+    # of a card without a picture, in `marks_ink`;
+    marks: bool = False
+    marks_ink: str = "111010"
+    # a picture outlined in the first ink, with a second outline in the other, offset.
+    frame: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "CardStyle":
         d = dict(d or {})
-        if "accents" in d:
-            d["accents"] = tuple(d["accents"])
+        for key in ("accents", "frame"):
+            if key in d:
+                d[key] = tuple(d[key])
+        if "shadows" in d:
+            d["shadows"] = tuple(tuple(x) for x in d["shadows"])
         return cls(**{k: (os_path(v) if k.endswith("font_file") else v) for k, v in d.items()})
 
 
@@ -372,6 +384,10 @@ def card_inputs(parts: list) -> list[dict]:
             for key, has in (("line", p.text), ("meta", p.meta), ("image", p.image)):
                 got[key] = nxt if has else None
                 nxt += 1 if has else 0
+            got["shadows"] = []
+            for _ in p.style.shadows if p.text else ():
+                got["shadows"].append(nxt)
+                nxt += 1
             out.append(got)
     return out
 
@@ -406,7 +422,8 @@ def join_graph(parts: list, size: tuple[int, int], fps: int = 60, audio: list[bo
     layouts = layouts or [{} for _ in inputs]
     cards = [p for p in parts if isinstance(p, Card)]
     mark = sum(1 for p in parts if not isinstance(p, Card)) + sum(
-        sum(v is not None for v in i.values()) for i in inputs)
+        sum(v is not None for k, v in i.items() if k != "shadows") + len(i["shadows"])
+        for i in inputs)
     fit = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:"
            f"color=black,setsar=1,fps={fps},format=yuv420p")
     out, joined = [], ""
@@ -442,6 +459,12 @@ def join_graph(parts: list, size: tuple[int, int], fps: int = 60, audio: list[bo
             pos = f"x={x}:y={y}" if x is not None else "x=(W-w)/2:y=(H-h)/2"
             out.append(f"[{last}][im{i}]overlay={pos}[ci{i}]")
             last = f"ci{i}"
+        for j, sh in enumerate(ins["shadows"]):
+            ink, dx, dy = p.style.shadows[j]
+            x, y = lay.get("line") or ("(W-w)/2", "(H-h)/2")
+            sx, sy = (x + dx, y + dy) if isinstance(x, int) else (f"{x}+{dx}", f"{y}+{dy}")
+            out.append(f"[{last}][{sh}:v]overlay=x={sx}:y={sy}[cs{j}_{i}]")
+            last = f"cs{j}_{i}"
         for key in ("line", "meta"):
             if ins[key] is None:
                 continue
@@ -449,7 +472,9 @@ def join_graph(parts: list, size: tuple[int, int], fps: int = 60, audio: list[bo
             out.append(f"[{last}][{ins[key]}:v]overlay=x={x}:y={y}[c{key[0]}{i}]")
             last = f"c{key[0]}{i}"
         boxes = "".join(f",drawbox=x={x}:y={y}:w={bw}:h={bh}:color=0x{c}:t=fill"
-                        for x, y, bw, bh, c in lay.get("rule", []))
+                        for x, y, bw, bh, c in lay.get("rule", []) + print_marks(p, (w, h), lay))
+        boxes += "".join(f",drawbox=x={x}:y={y}:w={bw}:h={bh}:color=0x{c}:t={t}"
+                         for x, y, bw, bh, c, t in picture_frames(p, lay))
         tail = f"[{last}]"
         if card_i in marked:
             tail = f"[{last}][mk{card_i}]overlay=x=40:y=H-h-40"
@@ -464,6 +489,43 @@ def join_graph(parts: list, size: tuple[int, int], fps: int = 60, audio: list[bo
     outs = "[v][a]" if sound else "[v]"
     out.append(f"{joined}concat=n={len(parts)}:v=1:a={1 if sound else 0}{outs}")
     return ";".join(out)
+
+
+MARK_IN, MARK_ARM, MARK_T = 56, 26, 2  # the crosshairs: centre in from the corner, arm, weight
+FRAME_PAD, FRAME_OFFSET = 14, 12  # the picture's outline: its margin, the second one's offset
+
+
+def print_marks(card: Card, size: tuple[int, int], lay: dict) -> list[tuple[int, int, int, int, str]]:
+    """The register marks in the corners, and the double rule across a card's foot (not under a
+    picture): (x, y, w, h, colour) boxes, filled."""
+    st = card.style
+    if not st.marks:
+        return []
+    w, h, c = *size, st.marks_ink
+    out = []
+    for cx, cy in ((MARK_IN, MARK_IN), (w - MARK_IN, MARK_IN), (MARK_IN, h - MARK_IN),
+                   (w - MARK_IN, h - MARK_IN)):
+        out.append((cx - MARK_ARM, cy - MARK_T // 2, 2 * MARK_ARM, MARK_T, c))
+        out.append((cx - MARK_T // 2, cy - MARK_ARM, MARK_T, 2 * MARK_ARM, c))
+    if "image" not in lay:
+        y = round(h * 0.84)
+        out.append((120, y, w - 240, 3, c))  # the site's rule, and its second pass, a hair off
+        out.append((150, y + 6, w - 280, 2, c))
+    return out
+
+
+def picture_frames(card: Card, lay: dict) -> list[tuple[int, int, int, int, str, int]]:
+    """A picture's outline in the frame's first ink and an offset one in its second, like the
+    site's app cards: (x, y, w, h, colour, thickness) boxes, outlined."""
+    if not card.style.frame or "image" not in lay:
+        return []
+    x, y, iw, ih = lay["image"]
+    p = FRAME_PAD
+    out = [(x - p, y - p, iw + 2 * p, ih + 2 * p, card.style.frame[0], 3)]
+    if len(card.style.frame) > 1:
+        o = FRAME_OFFSET
+        out.append((x - p + o, y - p + o, iw + 2 * p, ih + 2 * p, card.style.frame[1], 3))
+    return out
 
 
 def png_size(path: pathlib.Path) -> tuple[int, int]:
@@ -482,6 +544,11 @@ def render_card(card: Card, k: int, labels: pathlib.Path, bin_dir: pathlib.Path)
         subprocess.run([bin_dir / "label", text, png, str(card.size or st.size), st.plate, st.ink,
                         st.font, st.font_file, f"{st.tracking:g}"], check=True)
         got["line"] = png
+        for j, (ink, _dx, _dy) in enumerate(st.shadows):
+            png = labels / f"card-{k}-shadow-{j}.png"
+            subprocess.run([bin_dir / "label", text, png, str(card.size or st.size), st.plate, ink,
+                            st.font, st.font_file, f"{st.tracking:g}"], check=True)
+            got[f"shadow{j}"] = png
     if card.meta:
         png = labels / f"card-{k}-meta.png"
         subprocess.run([bin_dir / "label", card.meta, png, str(st.meta_size), "-", st.meta_ink,
@@ -541,6 +608,8 @@ def edit_shots(parts: list, out, *, title: str, description: str, date: str | No
                 inputs += ["-i", made[key]]
         if p.image:
             inputs += ["-i", str(p.image)]
+        for j in range(len(p.style.shadows) if p.text else 0):
+            inputs += ["-i", made[f"shadow{j}"]]
         layouts.append(card_layout(p, size, png_size(made["line"]) if "line" in made else None,
                                    png_size(made["meta"]) if "meta" in made else None,
                                    png_size(pathlib.Path(p.image)) if p.image else None))

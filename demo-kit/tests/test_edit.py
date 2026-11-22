@@ -1,3 +1,4 @@
+import dataclasses
 import unittest
 
 import demokit.edit as e
@@ -124,10 +125,34 @@ class Join(unittest.TestCase):
     def test_inputs(self):
         # shots 0 and 1; the title's line 2 and meta 3; the pause's line 4; the end's picture 5
         self.assertEqual(e.card_inputs(self.parts()), [
-            {"line": 2, "meta": 3, "image": None},
-            {"line": 4, "meta": None, "image": None},
-            {"line": None, "meta": None, "image": 5},
+            {"line": 2, "meta": 3, "image": None, "shadows": []},
+            {"line": 4, "meta": None, "image": None, "shadows": []},
+            {"line": None, "meta": None, "image": 5, "shadows": []},
         ])
+
+    PRINT = dataclasses.replace(STUDIO, shadows=(("715891", 5, 4), ("5a6a8f", -3, -2)), marks=True,
+                                frame=("111010", "715891"))
+
+    def test_shadow_inputs_follow_the_card(self):
+        # the shot 0; the title's line 1 and meta 2, then its two shadows 3 and 4
+        parts = ["a.mp4", e.Card("Generated parts", 3, meta="M", style=self.PRINT)]
+        self.assertEqual(e.card_inputs(parts), [
+            {"line": 1, "meta": 2, "image": None, "shadows": [3, 4]}])
+        g = e.join_graph(parts, (1920, 1200), layouts=[{"line": (100, 200), "meta": (100, 400)}])
+        self.assertLess(g.index("[3:v]overlay=x=105:y=204"), g.index("[1:v]overlay=x=100:y=200"))
+
+    def test_print_marks(self):
+        card = e.Card("T", 3, style=self.PRINT)
+        boxes = e.print_marks(card, (1920, 1200), {"line": (0, 0)})
+        self.assertEqual(len(boxes), 10)  # four crosshairs of two bars, the double rule
+        self.assertIn((30, 55, 52, 2, "111010"), boxes)
+        self.assertEqual(e.print_marks(card, (1920, 1200), {"image": (0, 0, 10, 10)})[8:], [])
+
+    def test_picture_frames(self):
+        card = e.Card(seconds=3, image="p.png", style=self.PRINT)
+        self.assertEqual(e.picture_frames(card, {"image": (100, 100, 400, 300)}), [
+            (86, 86, 428, 328, "111010", 3), (98, 98, 428, 328, "715891", 3)])
+        self.assertEqual(e.picture_frames(card, {}), [])
 
     def test_layout_stack(self):
         lay = e.card_layout(self.TITLE, (1920, 1200), (1160, 220), (420, 40), None)
