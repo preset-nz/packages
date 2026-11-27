@@ -1,0 +1,45 @@
+# Standard verbs: prep, install, check. A Rust library with no runtime of its own,
+# so `run` and `build` are absent. The wasm32 check proves the crate hatches the
+# same bytes there as natively.
+
+default:
+    @just --list
+
+[group('setup')]
+prep:
+    @echo "cargo:  $(cargo --version 2>/dev/null || echo MISSING)"
+    @echo "wasm32: $(rustup target list --installed 2>/dev/null | grep wasm32-unknown-unknown || echo 'MISSING (rustup target add wasm32-unknown-unknown)')"
+    @echo "node:   $(node --version 2>/dev/null || echo MISSING)"
+
+[group('setup')]
+install:
+    cargo fetch
+
+# Rust: format, lint and test with rayon on and off (the wasm32 build has it off).
+[group('quality')]
+check-rust:
+    cargo fmt --check -p preset-modifiers -p preset-modifiers-wasm-check
+    cargo clippy -p preset-modifiers -p preset-modifiers-wasm-check --all-targets -- -D warnings
+    cargo clippy -p preset-modifiers --no-default-features --all-targets -- -D warnings
+    cargo test -p preset-modifiers --release
+    cargo test -p preset-modifiers --release --no-default-features
+
+# Build the crate as wasm32 and compare it with the native fixtures in node.
+[group('quality')]
+check-wasm:
+    cargo build -p preset-modifiers-wasm-check --target wasm32-unknown-unknown --release
+    node scripts/verify-wasm.mjs
+
+[group('quality')]
+check: check-rust check-wasm
+
+[group('quality')]
+fmt:
+    cargo fmt -p preset-modifiers -p preset-modifiers-wasm-check
+
+# Regenerate fixtures/ from Oblique's kernel (its venv). Review the diff: a moved
+# byte is a behaviour change, and the crate has to follow it on purpose.
+[group('quality')]
+fixtures oblique="~/rhizomatic-preset/initiatives/oblique":
+    {{ oblique }}/sidecar/.venv/bin/python -I scripts/gen_fixtures.py {{ oblique }}/sidecar
+    UPDATE_MARKS=1 cargo test -p preset-modifiers --release --test fixtures

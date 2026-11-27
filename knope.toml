@@ -44,6 +44,14 @@ versioned_files = [
 changelog = "math/CHANGELOG.md"
 scopes = ["math"]
 
+[packages.modifiers]
+versioned_files = [
+    "modifiers/Cargo.toml",
+    { path = "Cargo.lock", dependency = "preset-modifiers" },
+]
+changelog = "modifiers/CHANGELOG.md"
+scopes = ["modifiers"]
+
 [packages.preferences]
 versioned_files = [
     "preferences/Cargo.toml",

@@ -7,6 +7,7 @@ mod app-kit
 mod demo-kit
 mod facets
 mod math
+mod modifiers
 mod preferences
 mod preset-docs
 mod rhizome

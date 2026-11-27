@@ -7,6 +7,8 @@ members = [
     "agent-kit",
     "app-kit",
     "math",
+    "modifiers",
+    "modifiers/wasm-check",
     "preferences",
     "preset-docs",
     "rhizome/crates/rhizome-core",

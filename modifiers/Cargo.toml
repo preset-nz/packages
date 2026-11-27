@@ -1,0 +1,25 @@
+[package]
+name = "preset-modifiers"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Shared modifiers for the preset.nz desktop apps: hatch, with marks you can tell apart, hatching the same bytes natively and as wasm32."
+repository = "https://github.com/preset-nz/packages"
+readme = "README.md"
+keywords = ["hatch", "halftone", "stipple", "crosshatch", "raster"]
+categories = ["graphics", "multimedia::images"]
+include = ["/src/**/*.rs", "/README.md", "/LICENSE"]
+
+[lib]
+name = "preset_modifiers"
+
+[features]
+default = ["parallel"]
+# Rows on rayon. The wasm32 build leaves it off.
+parallel = ["dep:rayon"]
+
+[dependencies]
+rayon = { version = "1.12", optional = true }
+
+[dev-dependencies]
+serde_json = "1"

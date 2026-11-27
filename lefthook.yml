@@ -42,6 +42,10 @@ pre-commit:
       root: "math/"
       glob: "*.rs"
       run: rustfmt --edition 2021 --check {staged_files}
+    rustfmt-modifiers:
+      root: "modifiers/"
+      glob: "*.rs"
+      run: rustfmt --edition 2021 --check {staged_files}
     rustfmt-preferences:
       root: "preferences/"
       glob: "*.rs"

@@ -6,11 +6,11 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "5705521a6acf9e8d94172636501d8c39ae683ff31a662b114430258ebbfece4b"
+sha256 = "83ecd93db9a5ee7484a59d4ac1f5753d494ae8a7a5ffcab72fa7d28e2b1cbbe9"
 
 [[inputs]]
 path = "Cargo.toml"
-sha256 = "07387cd362c89f540c3a1a6874ef21d46c19166144401e93d73e32b23c2eece4"
+sha256 = "558623eb87ea15fea1741aebdd930d1c4b9498a05d269d959520d0f7a78a23cd"
 
 [[inputs]]
 path = "agent-kit/Cargo.toml"
@@ -23,6 +23,14 @@ sha256 = "927b074d8985f248696b9166b98c0a0cd993772b5ebb8a5f8f8fd6972717fa8a"
 [[inputs]]
 path = "math/Cargo.toml"
 sha256 = "5e4d6376b631466069efe415bad8052d5fa534033a3edf42cbeb168c26465ee7"
+
+[[inputs]]
+path = "modifiers/Cargo.toml"
+sha256 = "410aa5f172e7eb4f01ab91bb38d34f4572a82161509f3ef042bbf01b67fbdb0f"
+
+[[inputs]]
+path = "modifiers/wasm-check/Cargo.toml"
+sha256 = "3c2a0534a9a2df38df377ce0c741190bd6038c3a3e465abec33406bba5691252"
 
 [[inputs]]
 path = "pnpm-lock.yaml"
@@ -468,6 +476,22 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry"
@@ -718,6 +742,14 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "dyn-clone"
 version = "1.0.20"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "either"
+version = "1.19.0"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -2328,6 +2360,22 @@ name = "raw-window-handle"
 version = "0.6.2"
 source = "registry"
 declared = "MIT OR Apache-2.0 OR Zlib"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "rayon"
+version = "1.12.0"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "rayon-core"
+version = "1.13.0"
+source = "registry"
+declared = "MIT OR Apache-2.0"
 scope = "shipped"
 
 [[packages]]
