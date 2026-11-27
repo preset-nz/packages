@@ -18,6 +18,7 @@ Versions released, pending and the apps behind: [`runbooks/pending-releases.md`]
 | `app-kit/` | npm `@preset.nz/app-kit` + crate `preset-app-kit`, lockstep | ux-kit playground by path + link |
 | `math/` | npm `@preset.nz/math` + crate `preset-math`, lockstep | [`design/math.md`](../guidance/design/math.md) |
 | `paths/` | none yet: npm `@preset.nz/paths` + crate `preset-paths`, lockstep | Proposed 2026-10-06 ([`design/paths.md`](../guidance/design/paths.md)) |
+| `modifiers/` | none yet: crate `preset-modifiers` | Proposed 2026-11-21 ([`design/modifiers.md`](../guidance/design/modifiers.md)): shared Rust modifiers, hatch first; Oblique binds it with PyO3, M&T builds it as wasm |
 | `app-folders/` | none | Proposed 2026-09-27 ([`design/app-folders.md`](../guidance/design/app-folders.md)). Feeds app-kit's `documents_folder` hook from the app, not by dependency |
 
 **Every library package is public, MIT and published** (Georg, 2026-10-06, [`family-alignment.md`](../guidance/design/family-alignment.md#going-public)). Apps may commit a path dependency on a package (`link:` or `[patch]`) and take a registry version when one is cut (Georg, 2026-10-12, reversing registry-only). Stay on 0.x. Issues, projects and wiki off. The ux-kit playground is the one place that links siblings, as the workspace harness.
