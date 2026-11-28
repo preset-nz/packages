@@ -58,21 +58,22 @@ body {
   text-transform: uppercase;
 }
 
-/* Misregistration: the name printed again in cyan and magenta, a hair off. */
-.name::before,
-.name::after {
+/* Misregistration on some launches: the name printed again in cyan and magenta, a hair off.
+   splash.ts sets the class and the offsets from the launch's seed. */
+.name.misprint::before,
+.name.misprint::after {
   content: attr(data-text);
   position: absolute;
   inset: 0;
   z-index: -1;
 }
-.name::before {
+.name.misprint::before {
   color: var(--ghost-cyan);
-  transform: translate(-2px, 1px);
+  transform: translate(var(--cyan-x), var(--cyan-y));
 }
-.name::after {
+.name.misprint::after {
   color: var(--ghost-magenta);
-  transform: translate(2px, -1px);
+  transform: translate(var(--magenta-x), var(--magenta-y));
 }
 
 .status {

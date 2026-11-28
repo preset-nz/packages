@@ -16,6 +16,7 @@
 //! - `PLAYGROUND_SLOW_START_MS`: pretend an engine (Oblique's sidecar) takes this long, with
 //!   its name on the splash meanwhile.
 //! - `PLAYGROUND_SPLASH_MIN_MS`: change the minimum time on screen.
+//! - `PLAYGROUND_SPLASH_SEED`: replay a launch's look (the seed is in `splash.log`).
 
 use std::io::Write as _;
 use std::sync::Mutex;
@@ -72,6 +73,14 @@ fn env_ms(name: &str) -> Option<Duration> {
     std::env::var(name).ok()?.parse().ok().map(Duration::from_millis)
 }
 
+/// A seed from the launch time: different on every launch, recorded in the log.
+fn launch_seed() -> u32 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() ^ d.as_secs() as u32)
+        .unwrap_or(0)
+}
+
 /// Query-string encoding for the name and version; only what a product name can hold.
 fn encode(s: &str) -> String {
     s.bytes()
@@ -91,8 +100,15 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
     splash.note("setup reached");
 
     let info = app.package_info();
+    // The page draws its misprint from this seed, so every launch can look different and any
+    // one look can be brought back from the log.
+    let seed = std::env::var("PLAYGROUND_SPLASH_SEED")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or_else(launch_seed);
+    splash.note(&format!("seed {seed}"));
     let url = format!(
-        "splash.html?name={}&version={}",
+        "splash.html?name={}&version={}&seed={seed}",
         encode(&info.name),
         encode(&info.version.to_string())
     );
