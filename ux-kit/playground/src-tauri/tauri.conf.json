@@ -16,9 +16,11 @@
         "title": "ux-kit playground",
         "width": 1000,
         "height": 700,
-        "dragDropEnabled": true
+        "dragDropEnabled": true,
+        "visible": false
       }
     ],
+    "macOSPrivateApi": true,
     "security": {
       "csp": null
     }

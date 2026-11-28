@@ -2,9 +2,11 @@ import { ModelsProvider, ModelsSection } from "@preset.nz/app-kit/models"
 import { registerFieldRenderer } from "@preset.nz/facets"
 import { type ExtraGroup, SettingsWindow, usePreferencesBootstrap } from "@preset.nz/preferences"
 import { getCurrentWindow } from "@tauri-apps/api/window"
+import { useEffect } from "react"
 import { MainApp } from "./app/MainApp"
 import { Gallery } from "./Gallery"
 import { createFakeModelsApi } from "./pages/fakeModels"
+import { signalReady } from "./splash/ready"
 import { useTheme } from "./theme"
 
 // One frontend, three windows. Rust opens Gallery and Settings with `?window=<label>`;
@@ -40,5 +42,11 @@ export function App() {
   const which = new URLSearchParams(window.location.search).get("window")
   if (which === "gallery") return <Gallery />
   if (which === "settings") return <Settings />
+  return <Main />
+}
+
+// The main window starts hidden behind the launch splash; its first frame shows it.
+function Main() {
+  useEffect(() => signalReady(), [])
   return <MainApp />
 }

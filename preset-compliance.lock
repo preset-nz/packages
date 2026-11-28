@@ -35,7 +35,7 @@ sha256 = "3c2a0534a9a2df38df377ce0c741190bd6038c3a3e465abec33406bba5691252"
 [[inputs]]
 path = "pnpm-lock.yaml"
 ecosystem = "pnpm"
-sha256 = "f23180ff0d4f1402c9c8dc07d6755853cb7c40df760f82e62ddfffeb16f76c5e"
+sha256 = "e63c5180d7d8b4dfe19d7c1ba53bb4392484c519ad79697ccccb0fc9023700a4"
 
 [[inputs]]
 path = "preferences/Cargo.toml"
@@ -64,7 +64,7 @@ sha256 = "43c26e4f1ec724ffd37f5521bad812696ef4fb62b4e0010a1edbc00b1e74297a"
 
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.toml"
-sha256 = "82216adc2d130f0dcad95ad5f6b4f35e93f8a22b45e24fdd4c67325e4431785d"
+sha256 = "3264360ca7c3038d572a1c30681a7a9bc4d344b1de68ec1eef564687788d9d1b"
 
 [[packages]]
 ecosystem = "cargo"
@@ -5061,6 +5061,22 @@ scope = "shipped"
 [[packages]]
 ecosystem = "pnpm"
 name = "@fontsource-variable/jetbrains-mono"
+version = "5.3.0"
+source = "registry"
+declared = "OFL-1.1"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "pnpm"
+name = "@fontsource/anton"
+version = "5.3.0"
+source = "registry"
+declared = "OFL-1.1"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "pnpm"
+name = "@fontsource/ibm-plex-mono"
 version = "5.3.0"
 source = "registry"
 declared = "OFL-1.1"

@@ -4,20 +4,25 @@ mod doc;
 mod folders;
 mod menu;
 mod prefs;
+mod splash;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // The splash spike's clock starts here (splash.rs).
+    let start = std::time::Instant::now();
     tauri::Builder::default()
         // Window size and position survive a relaunch; the last document reopens through
         // on_run_event below.
         .plugin(preset_app_kit::window_state())
         .manage(doc::Doc::sample())
+        .manage(splash::Splash::new(start))
         // app-kit's close guard sees the main window's CloseRequested through this.
         .on_window_event(preset_app_kit::on_window_event)
         .setup(|app| {
             let path = preset_preferences::tauri::default_path(app.handle())?;
             app.manage(preset_preferences::Preferences::open(prefs::schema(), path));
             menu::install(app.handle())?;
+            splash::open(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -49,6 +54,8 @@ pub fn run() {
             preset_app_kit::app_kit_reveal_path,
             preset_app_kit::app_kit_paths_exist,
             preset_app_kit::app_kit_path_field_menu,
+            splash::splash_painted,
+            splash::app_ready,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the ux-kit playground")

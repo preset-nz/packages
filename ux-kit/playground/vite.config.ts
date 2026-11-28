@@ -22,6 +22,15 @@ export default defineConfig({
       "@preset.nz/preferences",
     ],
   },
+  // Two pages: the app, and the launch splash (src/splash), which loads none of the app.
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        splash: fileURLToPath(new URL("./splash.html", import.meta.url)),
+      },
+    },
+  },
   clearScreen: false,
   server: {
     port: 1430,
