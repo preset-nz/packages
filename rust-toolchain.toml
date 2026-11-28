@@ -3,3 +3,5 @@
 [toolchain]
 channel = "stable"
 components = ["clippy", "rustfmt"]
+# modifiers checks its wasm32 build against the native fixtures (just check-wasm)
+targets = ["wasm32-unknown-unknown"]
