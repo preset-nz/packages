@@ -1,6 +1,6 @@
 [package]
 name = "preset-modifiers"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "Shared modifiers for the preset.nz desktop apps: hatch, with marks you can tell apart, hatching the same bytes natively and as wasm32."
