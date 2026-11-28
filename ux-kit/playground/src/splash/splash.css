@@ -46,6 +46,8 @@ body {
 
 .name {
   position: relative;
+  /* Its own stacking context, so the ghosts sit behind the ink but above the paper. */
+  isolation: isolate;
   margin: 0;
   align-self: end;
   font-family: var(--font-display);

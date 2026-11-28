@@ -45,6 +45,9 @@ struct State {
     webview_ready: bool,
     engine_ready: bool,
     handed_over: bool,
+    /// The latest status, kept so the page gets it once it has loaded (an `eval` before then
+    /// is lost: the spike's second finding).
+    status: String,
     lines: Vec<String>,
 }
 
@@ -159,6 +162,11 @@ fn centre_on_main(app: &AppHandle, splash: &tauri::WebviewWindow) {
 
 /// What the app is waiting for, in words, on the splash. Empty clears it.
 pub fn set_status(app: &AppHandle, text: &str) {
+    app.state::<Splash>().state.lock().unwrap().status = text.to_string();
+    send_status(app, text);
+}
+
+fn send_status(app: &AppHandle, text: &str) {
     if let Some(w) = app.get_webview_window("splash") {
         let text = serde_json::to_string(text).unwrap_or_default();
         let _ = w.eval(format!("window.setStatus && window.setStatus({text})"));
@@ -169,9 +177,14 @@ pub fn set_status(app: &AppHandle, text: &str) {
 #[tauri::command]
 pub fn splash_painted(app: AppHandle, via: String) {
     let splash = app.state::<Splash>();
-    if splash.state.lock().unwrap().handed_over {
-        return;
-    }
+    let status = {
+        let state = splash.state.lock().unwrap();
+        if state.handed_over {
+            return;
+        }
+        state.status.clone()
+    };
+    send_status(&app, &status);
     if let Some(w) = app.get_webview_window("splash") {
         let _ = w.show();
     }
