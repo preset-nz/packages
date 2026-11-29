@@ -8,6 +8,8 @@
 //!
 //! The design is `design/pom.md` in the guidance repo.
 
+#[cfg(feature = "cli")]
+pub mod cli;
 mod command;
 mod document;
 mod error;

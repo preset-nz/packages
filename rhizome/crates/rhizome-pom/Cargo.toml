@@ -12,3 +12,16 @@ rhizome-core = { path = "../rhizome-core", version = "0.1.8" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+# the per-app CLI harness (`cli` module), off by default so apps without a CLI don't build clap
+clap = { version = "4", features = ["derive", "string"], optional = true }
+
+[features]
+cli = ["dep:clap"]
+
+[[example]]
+name = "pom-cli"
+required-features = ["cli"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
