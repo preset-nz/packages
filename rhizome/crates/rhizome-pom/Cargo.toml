@@ -30,4 +30,4 @@ required-features = ["cli"]
 
 [dev-dependencies]
 # the end-to-end plugin tests build a bundle here and install it with the generic CLI
-rhizome-cli = { path = "../rhizome-cli", version = "0.1.8" }
+rhizome-cli = { path = "../rhizome-cli" }

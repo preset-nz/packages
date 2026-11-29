@@ -55,7 +55,7 @@ sha256 = "379243983fbf3b4bb9d61bc17a55aa61e15ec245763a29aa65d3be1384b64b6d"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-pom/Cargo.toml"
-sha256 = "ac3ea45116a60aac47a55d345c2f9f1c9c9565b87c3fae8e7390ce39fbb40d2c"
+sha256 = "e653ec5dbbee9be4e1d319f87155662d649939720b35a05332f617517781612e"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-pom-tauri/Cargo.toml"
