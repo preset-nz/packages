@@ -8,6 +8,7 @@
 //! <app> commands <file> [payload-json] [--json]
 //! <app> read  <file> [path]
 //! <app> set   <file> <path>/<key>=<value>…
+//! <app> <verb of its own> <file> [--set <path>/<key>=<value>]…
 //! ```
 //!
 //! **Commands only** (decision 46). The harness drives the document through [`Host`], so a
@@ -54,6 +55,22 @@
 //! [`parse_sets`] and [`apply_sets`] are public so a verb that takes `--set` can run the same
 //! thing on an open document, in memory.
 //!
+//! # App verbs
+//!
+//! An app adds verbs next to these with [`main_with`] (or [`run_with`] in a test): a
+//! `clap::Subcommand` enum `A` and a handler `FnOnce(&Pom<M>, A, &mut Io) -> Result<(), u8>`
+//! (`Ok` is exit 0, `Err` the code). The first real one is `<app> render <file> --set …
+//! -o out`. The verb's variant flattens [`Doc`] (the `<file>` and the repeatable `--set`),
+//! and the handler's first line is `io.open(pom, &doc)?`, which opens the file and applies
+//! the `--set`s with the same grammar and refusals as `set`, so they behave the same on
+//! every verb. The `--set`s change the open document **in memory only**; the file is
+//! written only if the verb saves. A bad `--set` exits before the handler's next line.
+//! The handler reads with [`Pom::read`] and writes to `io.stdout`. Any edit it makes goes
+//! through [`Host`] commands, like everything here (decision 46).
+//!
+//! App verbs are listed in `--help` after the harness's. One named like a harness verb
+//! panics at startup, in release too.
+//!
 //! # Output and exit codes
 //!
 //! Results go to stdout. Refusals and warnings go to stderr, one per line, as
@@ -66,11 +83,11 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::error::ErrorKind;
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value as Json, json};
 
 use rhizome_core::{Schema, Value, ValueKind, ValueSchema};
@@ -142,12 +159,25 @@ pub fn main<M: ObjectModel>(app: &str) -> ExitCode
 where
     M::Context: Default,
 {
-    ExitCode::from(run::<M>(
+    main_with::<M, NoVerb>(app, |_, verb, _| match verb {})
+}
+
+/// The entry for an app that adds verbs of its own beside the harness's: see
+/// [the module doc](self#app-verbs).
+pub fn main_with<M: ObjectModel, A: Subcommand>(
+    app: &str,
+    handler: impl FnOnce(&Pom<M>, A, &mut Io) -> Result<(), u8>,
+) -> ExitCode
+where
+    M::Context: Default,
+{
+    ExitCode::from(run_with::<M, A>(
         app,
         std::env::args_os(),
         &mut std::io::stdin().lock(),
         &mut std::io::stdout().lock(),
         &mut std::io::stderr().lock(),
+        handler,
     ))
 }
 
@@ -163,14 +193,60 @@ pub fn run<M: ObjectModel>(
 where
     M::Context: Default,
 {
-    let cli = match Cli::command()
-        .name(app.to_string())
+    run_with::<M, NoVerb>(app, args, stdin, stdout, stderr, |_, verb, _| match verb {})
+}
+
+/// [`run`] with the app's verbs `A` and the `handler` that runs one. The handler is called
+/// only for an app verb, after clap has parsed it; `Ok` is exit 0 and `Err(code)` the code.
+///
+/// # Panics
+///
+/// When one of `A`'s verbs has the name of a harness verb, on every start, so the clash can
+/// never ship.
+pub fn run_with<M: ObjectModel, A: Subcommand>(
+    app: &str,
+    args: impl IntoIterator<Item = OsString>,
+    stdin: &mut dyn BufRead,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    handler: impl FnOnce(&Pom<M>, A, &mut Io) -> Result<(), u8>,
+) -> u8
+where
+    M::Context: Default,
+{
+    let own: Vec<String> = Cli::command()
+        .get_subcommands()
+        .map(|c| c.get_name().to_string())
+        .collect();
+    for c in A::augment_subcommands(clap::Command::new("")).get_subcommands() {
+        assert!(
+            !own.iter().any(|n| n == c.get_name()),
+            "app verb `{}` clashes with a harness verb; rename it",
+            c.get_name()
+        );
+    }
+    // augmenting also takes the enum's own doc comment as the program's `about`: keep ours
+    let base = Cli::command().name(app.to_string());
+    let about = base.get_about().cloned();
+    let mut command = A::augment_subcommands(base);
+    if let Some(about) = about {
+        command = command.about(about);
+    }
+    let parsed = command
         .try_get_matches_from(args)
         .and_then(|m| {
-            <Cli as clap::FromArgMatches>::from_arg_matches(&m)
-                .map_err(|e| e.format(&mut Cli::command()))
-        }) {
-        Ok(cli) => cli,
+            let app_verb = m
+                .subcommand_name()
+                .is_some_and(|n| !own.iter().any(|o| o == n));
+            if app_verb {
+                A::from_arg_matches(&m).map(Parsed::App)
+            } else {
+                Cli::from_arg_matches(&m).map(|c| Parsed::Harness(c.verb))
+            }
+        })
+        .map_err(|e| e.format(&mut Cli::command()));
+    let parsed = match parsed {
+        Ok(p) => p,
         Err(e) => {
             let help = matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion);
             let _ = if help {
@@ -193,13 +269,66 @@ where
         stdout,
         stderr,
     };
-    dispatch(&pom, cli.verb, &mut io)
+    match parsed {
+        Parsed::Harness(verb) => dispatch(&pom, verb, &mut io),
+        Parsed::App(verb) => handler(&pom, verb, &mut io).map_or_else(|code| code, |()| 0),
+    }
 }
 
-struct Io<'a> {
-    stdin: &'a mut dyn BufRead,
-    stdout: &'a mut dyn Write,
-    stderr: &'a mut dyn Write,
+enum Parsed<A> {
+    Harness(Verb),
+    App(A),
+}
+
+/// The app's verbs when it has none. Empty: it adds no subcommand and parses nothing.
+#[derive(Subcommand)]
+pub enum NoVerb {}
+
+/// The file and `--set`s every app verb that works on a document takes. Flatten it into the
+/// verb's variant and call [`Io::open`] first thing:
+///
+/// ```ignore
+/// #[derive(clap::Subcommand)]
+/// enum Extra {
+///     /// Count nodes
+///     Count(#[command(flatten)] Doc),
+/// }
+/// ```
+#[derive(Args, Clone, Debug)]
+pub struct Doc {
+    /// The document
+    pub file: PathBuf,
+    /// Set a value in memory before the verb runs; the file is never changed.
+    /// `/node/path/key=value`, or `Name/key=value` where the app resolves names
+    #[arg(long = "set", value_name = "PATH/KEY=VALUE")]
+    pub sets: Vec<String>,
+}
+
+/// The streams an app verb writes to: results to `stdout`, refusals and warnings to
+/// `stderr`, one per line.
+pub struct Io<'a> {
+    pub stdin: &'a mut dyn BufRead,
+    pub stdout: &'a mut dyn Write,
+    pub stderr: &'a mut dyn Write,
+}
+
+impl Io<'_> {
+    /// Opens the document `doc` names and applies its `--set`s to it **in memory only**, as
+    /// `set` would (one `values.set`, all or nothing, so one undo step). The file is never
+    /// written unless the verb saves. `Err` is the exit code, with the reason already on
+    /// stderr: a malformed `--set` is 2, a file that won't open is 2, a refused `--set` is 1.
+    pub fn open(&mut self, host: &dyn Host, doc: &Doc) -> Result<(), u8> {
+        let sets = parse_sets(&doc.sets).map_err(|m| say(self, USAGE, &m))?;
+        open(host, &doc.file.to_string_lossy(), self)?;
+        if let Err(refusals) = apply_sets(host, &sets) {
+            for r in &refusals {
+                let _ = writeln!(self.stderr, "{r}");
+            }
+            let _ = writeln!(self.stderr, "nothing ran: a --set was refused");
+            return Err(REFUSED);
+        }
+        Ok(())
+    }
 }
 
 /// Says why and returns the exit code.

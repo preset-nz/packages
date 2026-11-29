@@ -700,3 +700,134 @@ fn the_name_hook_refuses_no_match_and_ambiguous() {
         "Sky was fine, the batch still refused"
     );
 }
+
+// ---- app verbs ----
+
+use rhizome_pom::cli::{Doc, Io};
+
+/// The toy verbs an app might add.
+#[derive(clap::Subcommand)]
+enum Extra {
+    /// Print the first map's size
+    Size(#[command(flatten)] Doc),
+}
+
+fn extra(pom: &Pom<Atlas>, verb: Extra, io: &mut Io) -> Result<(), u8> {
+    let Extra::Size(doc) = verb;
+    io.open(pom, &doc)?;
+    let size = pom.read(|d| {
+        d.tree()
+            .at("/campaigns/west/north")
+            .and_then(|n| n.get(atlas::SIZE))
+    });
+    writeln!(io.stdout, "size {size:?}").unwrap();
+    Ok(())
+}
+
+fn cli_extra(args: &[&str]) -> Out {
+    let mut argv = vec!["atlas"];
+    argv.extend(args);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rhizome_pom::cli::run_with::<Atlas, Extra>(
+        "atlas",
+        argv.into_iter().map(Into::into),
+        &mut "".as_bytes(),
+        &mut out,
+        &mut err,
+        extra,
+    );
+    Out {
+        code,
+        out: String::from_utf8(out).unwrap(),
+        err: String::from_utf8(err).unwrap(),
+    }
+}
+
+fn built() -> String {
+    let f = new_file();
+    assert_eq!(cli(&["apply", &f, "-"], &build()).code, 0);
+    f
+}
+
+#[test]
+fn an_app_verb_runs_on_the_opened_file() {
+    let f = built();
+    let o = cli_extra(&["size", &f]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(o.out, "size Some([1920.0, 1080.0])\n");
+}
+
+#[test]
+fn set_reaches_an_app_verb_and_the_file_is_untouched() {
+    let f = built();
+    let before = fs::read(&f).unwrap();
+    let o = cli_extra(&[
+        "size",
+        &f,
+        "--set",
+        "/campaigns/west/north/map.size=[800,450]",
+    ]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(o.out, "size Some([800.0, 450.0])\n");
+    assert_eq!(fs::read(&f).unwrap(), before, "in memory only");
+    let o = cli_extra(&["size", &f]);
+    assert_eq!(o.out, "size Some([1920.0, 1080.0])\n");
+}
+
+#[test]
+fn a_bad_set_stops_an_app_verb_before_it_runs() {
+    let f = built();
+    let before = fs::read(&f).unwrap();
+    let o = cli_extra(&["size", &f, "--set", "/nope/map.size=[1,1]"]);
+    assert_eq!(o.code, 1);
+    assert_eq!(o.out, "");
+    assert!(o.err.contains("no node at /nope"), "{}", o.err);
+    let o = cli_extra(&["size", &f, "--set", "no equals"]);
+    assert_eq!(o.code, 2, "a malformed --set is usage");
+    assert_eq!(o.out, "");
+    assert_eq!(fs::read(&f).unwrap(), before);
+}
+
+#[test]
+fn the_harness_verbs_still_work_beside_app_verbs() {
+    let f = file("b.atlas");
+    assert_eq!(cli_extra(&["new", &f]).code, 0);
+    let o = cli_extra(&["set", &f, "/campaigns/x=1"]);
+    assert_eq!(o.code, 1);
+    assert_eq!(cli_extra(&["read", &f]).code, 0);
+    assert_eq!(cli_extra(&["nonsense", &f]).code, 2);
+}
+
+#[test]
+fn help_lists_app_verbs_beside_the_harness_verbs() {
+    let o = cli_extra(&["--help"]);
+    assert_eq!(o.code, 0);
+    for verb in ["new", "apply", "read", "size"] {
+        assert!(o.out.contains(verb), "{}", o.out);
+    }
+    assert!(o.out.contains("Print the first map's size"), "{}", o.out);
+    assert!(
+        o.out.contains("Build and inspect a document"),
+        "the program's about is the harness's: {}",
+        o.out
+    );
+}
+
+#[derive(clap::Subcommand)]
+enum Clash {
+    /// Collides with the harness's `read`
+    Read(#[command(flatten)] Doc),
+}
+
+#[test]
+#[should_panic(expected = "clashes with a harness verb")]
+fn an_app_verb_named_like_a_harness_verb_panics() {
+    rhizome_pom::cli::run_with::<Atlas, Clash>(
+        "atlas",
+        ["atlas", "--help"].map(Into::into),
+        &mut "".as_bytes(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+        |_, _, _| Ok(()),
+    );
+}
