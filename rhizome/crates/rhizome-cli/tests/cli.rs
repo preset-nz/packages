@@ -15,11 +15,27 @@ struct Out {
     err: String,
 }
 
+/// An empty plugins folder for every test that doesn't install anything, so none of them
+/// reads the real one.
+fn no_plugins() -> &'static std::path::Path {
+    static EMPTY: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(|| dir().join("plugins"))
+}
+
 fn rhizome(args: &[&str]) -> Out {
+    rhizome_in(no_plugins(), args)
+}
+
+fn rhizome_in(plugins: &std::path::Path, args: &[&str]) -> Out {
     let mut argv = vec!["rhizome"];
     argv.extend(args);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = rhizome_cli::run(argv.into_iter().map(Into::into), &mut out, &mut err);
+    let code = rhizome_cli::run_in(
+        plugins,
+        argv.into_iter().map(Into::into),
+        &mut out,
+        &mut err,
+    );
     Out {
         code,
         out: String::from_utf8(out).unwrap(),
@@ -288,7 +304,9 @@ fn validate_reports_the_header() {
     let o = rhizome(&["validate", &f]);
     assert_eq!(o.code, 0, "{}", o.err);
     assert!(
-        o.out.starts_with("format  1\napp     synth\nnodes   7\n"),
+        o.out.starts_with(
+            "format  1\napp     synth\ndescriptor  none, every type opaque\nnodes   7\n"
+        ),
         "{}",
         o.out
     );
@@ -807,4 +825,334 @@ fn schema_prints_what_a_descriptor_declares() {
         o.out
     );
     assert_eq!(rhizome(&["schema", &write(&d, "x", "{}")]).code, 2);
+}
+
+// ---- plugins ----
+
+use rhizome_cli::plugins::{Plugins, compare_versions, plugins_dir};
+
+/// A bundle folder for the app `synth` made the way `<app> plugin build` makes one: a manifest
+/// and the descriptor.
+fn bundle(d: &std::path::Path, folder: &str, version: Option<&str>) -> PathBuf {
+    let b = d.join(folder);
+    fs::create_dir_all(&b).unwrap();
+    let manifest = json!({
+        "rhizome-plugin": 1, "app": "synth", "name": "Synth", "version": version,
+        "extensions": ["synth"], "contents": ["descriptor.json", "AGENTS.md"],
+    });
+    write(&b, "plugin.json", &manifest.to_string());
+    write(&b, "descriptor.json", DESCRIPTOR);
+    write(&b, "AGENTS.md", "# Synth\n");
+    b
+}
+
+fn version_of(plugins: &std::path::Path) -> Json {
+    let o = rhizome_in(plugins, &["--json", "plugin", "list"]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    let rows: Vec<Json> = serde_json::from_str(&o.out).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    rows[0]["version"].clone()
+}
+
+#[test]
+fn versions_compare_as_numbers_and_no_version_is_oldest() {
+    use std::cmp::Ordering::*;
+    assert_eq!(compare_versions(Some("0.10.0"), Some("0.9.0")), Greater);
+    assert_eq!(compare_versions(Some("1.0"), Some("1.0.0")), Equal);
+    assert_eq!(compare_versions(Some("1.0.0-beta"), Some("1.0.0")), Less);
+    assert_eq!(compare_versions(Some("v2.0.0"), Some("1.9.9")), Greater);
+    assert_eq!(compare_versions(None, Some("0.0.1")), Less);
+    assert_eq!(compare_versions(Some("0.0.1"), None), Greater);
+    assert_eq!(compare_versions(None, None), Equal);
+    assert_eq!(compare_versions(Some("nightly"), Some("0.0.1")), Less);
+}
+
+#[test]
+fn the_plugins_folder_comes_from_the_environment_or_the_platform() {
+    // read-only on the process environment: only checks the shape of the default
+    if std::env::var_os(rhizome_cli::plugins::PLUGINS_ENV).is_none() {
+        assert!(
+            plugins_dir().ends_with("preset.nz/rhizome/plugins")
+                || plugins_dir().ends_with("rhizome-plugins"),
+            "{}",
+            plugins_dir().display()
+        );
+    }
+}
+
+#[test]
+fn plugin_path_prints_the_folder_and_an_apps_plugin() {
+    let d = dir();
+    let plugins = d.join("plugins");
+    let o = rhizome_in(&plugins, &["plugin", "path"]);
+    assert_eq!((o.code, o.out.trim()), (0, s(&plugins)));
+    let o = rhizome_in(&plugins, &["plugin", "path", "synth"]);
+    assert_eq!(o.code, 1);
+    assert!(
+        o.err.contains("no plugin installed for `synth`"),
+        "{}",
+        o.err
+    );
+    let b = bundle(&d, "synth.rhizome-plugin", Some("0.4.0"));
+    assert_eq!(rhizome_in(&plugins, &["plugin", "install", s(&b)]).code, 0);
+    let o = rhizome_in(&plugins, &["plugin", "path", "synth"]);
+    assert_eq!((o.code, o.out.trim()), (0, s(&plugins.join("synth"))));
+}
+
+#[test]
+fn list_shows_app_name_version_and_path() {
+    let d = dir();
+    let plugins = d.join("plugins");
+    let o = rhizome_in(&plugins, &["plugin", "list"]);
+    assert_eq!(o.code, 0);
+    assert!(o.out.starts_with("no plugins installed in "), "{}", o.out);
+    let b = bundle(&d, "synth.rhizome-plugin", Some("0.4.0"));
+    let o = rhizome_in(&plugins, &["plugin", "install", s(&b)]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(
+        o.out.starts_with("installed synth (0.4.0) at "),
+        "{}",
+        o.out
+    );
+    let o = rhizome_in(&plugins, &["plugin", "list"]);
+    assert_eq!(
+        o.out,
+        format!(
+            "synth  Synth  0.4.0       {}\n",
+            plugins.join("synth").display()
+        )
+    );
+    let o = rhizome_in(&plugins, &["--json", "plugin", "list"]);
+    let rows: Json = serde_json::from_str(&o.out).unwrap();
+    assert_eq!(
+        rows,
+        json!([{"app": "synth", "name": "Synth", "version": "0.4.0",
+                "path": plugins.join("synth")}])
+    );
+    // what was copied is the bundle
+    assert_eq!(
+        fs::read_to_string(plugins.join("synth/AGENTS.md")).unwrap(),
+        "# Synth\n"
+    );
+    // a stray folder and a hidden one are not plugins
+    fs::create_dir_all(plugins.join("junk")).unwrap();
+    fs::create_dir_all(plugins.join(".install-1-1")).unwrap();
+    assert_eq!(Plugins::new(&plugins).list().len(), 1);
+}
+
+#[test]
+fn the_newest_version_wins_and_force_overrides() {
+    let d = dir();
+    let plugins = d.join("plugins");
+    let old = bundle(&d, "old", Some("0.3.0"));
+    let new = bundle(&d, "new", Some("0.10.0"));
+    let none = bundle(&d, "none", None);
+    let install = |b: &std::path::Path, extra: &[&str]| {
+        let mut a = vec!["plugin", "install", s(b)];
+        a.extend(extra);
+        rhizome_in(&plugins, &a)
+    };
+    assert_eq!(install(&old, &[]).code, 0);
+    let o = install(&new, &[]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(o.out.contains("replacing 0.3.0"), "{}", o.out);
+    assert_eq!(version_of(&plugins), json!("0.10.0"));
+
+    // an older one is refused, and the installed one is untouched
+    let o = install(&old, &[]);
+    assert_eq!(o.code, 1);
+    assert!(
+        o.err
+            .contains("0.10.0 is installed and this bundle is 0.3.0")
+            && o.err.contains("--force"),
+        "{}",
+        o.err
+    );
+    assert_eq!(version_of(&plugins), json!("0.10.0"));
+    // a bundle with no version counts as oldest
+    assert_eq!(install(&none, &[]).code, 1);
+    // --force replaces it
+    assert_eq!(install(&old, &["--force"]).code, 0);
+    assert_eq!(version_of(&plugins), json!("0.3.0"));
+    // the same version again is fine, and no version replaces no version
+    assert_eq!(install(&old, &[]).code, 0);
+    assert_eq!(install(&none, &["--force"]).code, 0);
+    assert_eq!(install(&none, &[]).code, 0);
+    assert_eq!(version_of(&plugins), Json::Null);
+    // and anything replaces no version
+    assert_eq!(install(&old, &[]).code, 0);
+    assert_eq!(version_of(&plugins), json!("0.3.0"));
+}
+
+#[test]
+fn install_refuses_what_isnt_a_bundle() {
+    let d = dir();
+    let plugins = d.join("plugins");
+    let try_ = |p: &std::path::Path| rhizome_in(&plugins, &["plugin", "install", s(p)]);
+    let o = try_(&d.join("missing"));
+    assert_eq!(o.code, 2);
+    assert!(o.err.contains("no such file or folder"), "{}", o.err);
+    // a folder with no manifest
+    let empty = d.join("empty");
+    fs::create_dir_all(&empty).unwrap();
+    assert_eq!(try_(&empty).code, 2);
+    // a manifest naming an app that would leave the plugins folder
+    let b = bundle(&d, "evil", None);
+    write(
+        &b,
+        "plugin.json",
+        r#"{"rhizome-plugin": 1, "app": "../x", "name": "X"}"#,
+    );
+    let o = try_(&b);
+    assert_eq!(o.code, 2);
+    assert!(o.err.contains("an app id is letters"), "{}", o.err);
+    // a descriptor for another app than the manifest's
+    let b = bundle(&d, "mixed", None);
+    write(
+        &b,
+        "plugin.json",
+        r#"{"rhizome-plugin": 1, "app": "atlas", "name": "Atlas"}"#,
+    );
+    let o = try_(&b);
+    assert_eq!(o.code, 2);
+    assert!(o.err.contains("the descriptor is for `synth`"), "{}", o.err);
+    // not a zip
+    let junk = write(&d, "junk.zip", "not a zip");
+    assert_eq!(try_(std::path::Path::new(&junk)).code, 2);
+    assert!(Plugins::new(&plugins).list().is_empty());
+}
+
+#[test]
+fn install_reads_a_zip_and_refuses_one_that_leaves_the_folder() {
+    // a deflated zip made by another tool is read too (fixed bytes: `a/plugin.json` stored,
+    // `a/descriptor.json` deflated would need a compressor; the stored case is the writer's)
+    let d = dir();
+    let b = bundle(&d, "synth.rhizome-plugin", Some("1.0.0"));
+    let zip = d.join("synth.rhizome-plugin.zip");
+    let status = Command::new("zip")
+        .current_dir(&d)
+        .args([
+            "-q",
+            "-r",
+            "synth.rhizome-plugin.zip",
+            "synth.rhizome-plugin",
+        ])
+        .status();
+    let Ok(status) = status else { return };
+    assert!(status.success());
+    assert!(b.exists());
+    let plugins = d.join("plugins");
+    let o = rhizome_in(&plugins, &["plugin", "install", s(&zip)]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(version_of(&plugins), json!("1.0.0"));
+    assert_eq!(
+        fs::read_to_string(plugins.join("synth/descriptor.json")).unwrap(),
+        DESCRIPTOR
+    );
+
+    // a name that climbs out
+    let out = d.join("out");
+    let mut evil = Vec::new();
+    // a one-entry stored zip by hand: name `../x`
+    let name = b"../x";
+    evil.extend(0x0403_4b50u32.to_le_bytes());
+    evil.extend([20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    evil.extend(0u32.to_le_bytes());
+    evil.extend(0u32.to_le_bytes());
+    evil.extend(0u32.to_le_bytes());
+    evil.extend((name.len() as u16).to_le_bytes());
+    evil.extend(0u16.to_le_bytes());
+    evil.extend(name);
+    let central_at = evil.len() as u32;
+    evil.extend(0x0201_4b50u32.to_le_bytes());
+    evil.extend([20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    evil.extend(0u32.to_le_bytes());
+    evil.extend(0u32.to_le_bytes());
+    evil.extend(0u32.to_le_bytes());
+    evil.extend((name.len() as u16).to_le_bytes());
+    evil.extend([0u8; 12]);
+    evil.extend(0u32.to_le_bytes());
+    evil.extend(name);
+    let central_len = evil.len() as u32 - central_at;
+    evil.extend(0x0605_4b50u32.to_le_bytes());
+    evil.extend([0u8; 4]);
+    evil.extend(1u16.to_le_bytes());
+    evil.extend(1u16.to_le_bytes());
+    evil.extend(central_len.to_le_bytes());
+    evil.extend(central_at.to_le_bytes());
+    evil.extend(0u16.to_le_bytes());
+    let err = rhizome_cli::plugins::unzip(&evil, &out).unwrap_err();
+    assert!(err.contains("leaves the bundle's folder"), "{err}");
+}
+
+#[test]
+fn an_installed_plugin_gives_the_file_its_descriptor() {
+    let d = dir();
+    let plugins = d.join("plugins");
+    let f = made_file(&d, "a.synth");
+    let b = bundle(&d, "synth.rhizome-plugin", Some("0.4.0"));
+    // before: opaque, and says there is no descriptor
+    let o = rhizome_in(&plugins, &["get", &f, "/things/alpha"]);
+    assert!(o.out.contains("opaque"), "{}", o.out);
+    let o = rhizome_in(&plugins, &["validate", &f]);
+    assert!(o.out.contains("descriptor  none"), "{}", o.out);
+    assert_eq!(rhizome_in(&plugins, &["plugin", "install", s(&b)]).code, 0);
+    // after: the same call, no flag
+    let o = rhizome_in(&plugins, &["get", &f, "/things/alpha"]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(!o.out.contains("opaque"), "{}", o.out);
+    assert!(
+        o.out.contains("Size") && o.out.contains("(default)"),
+        "{}",
+        o.out
+    );
+    let o = rhizome_in(&plugins, &["validate", &f]);
+    assert!(
+        o.out.contains(&format!(
+            "descriptor  synth (Synth), from installed plugin {}",
+            plugins.join("synth").display()
+        )),
+        "{}",
+        o.out
+    );
+    let o = rhizome_in(&plugins, &["validate", "--json", &f]);
+    let doc: Json = serde_json::from_str(&o.out).unwrap();
+    assert_eq!(doc["descriptor"], "synth");
+    assert_eq!(
+        doc["descriptor_from"],
+        json!({"plugin": plugins.join("synth")})
+    );
+    // --no-plugins: opaque again
+    let o = rhizome_in(&plugins, &["get", "--no-plugins", &f, "/things/alpha"]);
+    assert!(o.out.contains("opaque"), "{}", o.out);
+    // --descriptor wins over the installed one, and says so
+    let desc = descriptor_file(&d);
+    let o = rhizome_in(&plugins, &["validate", "--descriptor", &desc, &f]);
+    assert!(o.out.contains("from --descriptor"), "{}", o.out);
+    // a file of another app doesn't take this plugin
+    let other = write(&d, "b.other", &made().serialise_for("other"));
+    let o = rhizome_in(&plugins, &["get", &other, "/things/alpha"]);
+    assert!(o.out.contains("opaque"), "{}", o.out);
+    // diff and tree pick it up too
+    assert_eq!(rhizome_in(&plugins, &["tree", &f]).code, 0);
+    // and fmt never needs one
+    assert_eq!(rhizome_in(&plugins, &["fmt", "--check", &f]).code, 0);
+}
+
+#[test]
+fn a_broken_installed_descriptor_is_named_and_can_be_switched_off() {
+    let d = dir();
+    let plugins = d.join("plugins");
+    let f = made_file(&d, "a.synth");
+    let b = bundle(&d, "synth.rhizome-plugin", None);
+    assert_eq!(rhizome_in(&plugins, &["plugin", "install", s(&b)]).code, 0);
+    fs::write(plugins.join("synth/descriptor.json"), "{").unwrap();
+    let o = rhizome_in(&plugins, &["tree", &f]);
+    assert_eq!(o.code, 2);
+    assert!(
+        o.err.contains("installed plugin for `synth`") && o.err.contains("--no-plugins"),
+        "{}",
+        o.err
+    );
+    assert_eq!(rhizome_in(&plugins, &["tree", "--no-plugins", &f]).code, 0);
 }

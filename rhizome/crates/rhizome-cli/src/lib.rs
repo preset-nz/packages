@@ -8,6 +8,9 @@
 //! rhizome validate <file>                  the header and the load report
 //! rhizome fmt      <file> [--write|--check]  the canonical text
 //! rhizome schema   <descriptor>            what an app's descriptor declares
+//! rhizome plugin install <bundle> [--force]  install a plugin bundle (folder or .zip)
+//! rhizome plugin list                      the installed plugins
+//! rhizome plugin path [app]                where plugins live, or one app's plugin
 //! ```
 //!
 //! Human output by default; `--json` (on any verb) for an agent. Exit codes follow
@@ -28,8 +31,18 @@
 //! against the app's own rules, which are code. `get` then shows each value with its label,
 //! range and default, an unset one as `(default)`. A descriptor for another app than the
 //! file's header (or, with no `"app"`, its extension) names is refused, exit 2. See
-//! [`descriptor`]. Story 8's plugin lookup will pick the descriptor by that app id, in
-//! [`load::registry`] and nowhere else.
+//! [`descriptor`].
+//!
+//! # Installed plugins
+//!
+//! With no `--descriptor`, a file's descriptor is the one in the plugin installed for its app
+//! (the header's `"app"`, else the extension): `rhizome plugin install <bundle>` puts a
+//! bundle, as `<app> plugin build` writes it, in the plugins folder, and every verb that
+//! reads a file finds it there. `--no-plugins` turns that off. `validate` says which
+//! descriptor it used. One version per app: installing replaces the old one, and refuses to
+//! replace a newer one without `--force`. The folder is [`plugins::plugins_dir`]
+//! (`RHIZOME_PLUGINS_DIR` overrides it); [`plugins::Plugins`] is the lookup the viewer and
+//! other tools use. `plugin path` prints the folder, or one app's plugin. See [`plugins`].
 //!
 //! # Files and git
 //!
@@ -45,6 +58,7 @@
 pub mod descriptor;
 mod diff;
 pub mod load;
+pub mod plugins;
 pub mod source;
 mod verbs;
 
@@ -67,8 +81,20 @@ pub fn main() -> ExitCode {
 }
 
 /// The CLI with its streams passed in, so a test calls it in-process. `args` starts with the
-/// program name. Returns the exit code (0, 1 or 2).
+/// program name. Returns the exit code (0, 1 or 2). Plugins are looked up in
+/// [`plugins::plugins_dir`].
 pub fn run(
+    args: impl IntoIterator<Item = OsString>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    run_in(&plugins::plugins_dir(), args, stdout, stderr)
+}
+
+/// [`run`] with the folder plugins are installed in named, so a test never touches the real
+/// one.
+pub fn run_in(
+    plugins: &std::path::Path,
     args: impl IntoIterator<Item = OsString>,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
@@ -86,7 +112,7 @@ pub fn run(
             return if help { 0 } else { verbs::USAGE };
         }
     };
-    match verbs::dispatch(&cli, stdout) {
+    match verbs::dispatch(&cli, plugins, stdout) {
         Ok(code) => code,
         Err(fail) => {
             let _ = writeln!(stderr, "{}", fail.message);

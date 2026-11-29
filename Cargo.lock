@@ -2756,6 +2756,8 @@ name = "rhizome-cli"
 version = "0.1.8"
 dependencies = [
  "clap",
+ "crc32fast",
+ "flate2",
  "rhizome-core",
  "serde",
  "serde_json",
@@ -2776,6 +2778,8 @@ name = "rhizome-pom"
 version = "0.1.8"
 dependencies = [
  "clap",
+ "crc32fast",
+ "rhizome-cli",
  "rhizome-core",
  "serde",
  "serde_json",

@@ -19,3 +19,6 @@ rhizome-core = { path = "../rhizome-core", version = "0.1.8" }
 serde = { version = "1", features = ["derive"] }
 clap = { version = "4", features = ["derive", "string"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# reading a plugin .zip: stored or deflated entries
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+crc32fast = "1"

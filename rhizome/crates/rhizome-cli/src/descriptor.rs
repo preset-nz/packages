@@ -154,49 +154,15 @@ fn spec(type_name: &str, v: &ValueSchema) -> Result<ValueSpec, String> {
 }
 
 pub fn kind_name(k: ValueKind) -> &'static str {
-    match k {
-        ValueKind::Bool => "bool",
-        ValueKind::Int => "int",
-        ValueKind::Float => "float",
-        ValueKind::Text => "text",
-        ValueKind::Choice => "choice",
-        ValueKind::Vec2 => "vec2",
-        ValueKind::Vec3 => "vec3",
-        ValueKind::Colour => "colour",
-        ValueKind::Floats => "floats",
-        ValueKind::Shaped => "shaped",
-    }
+    k.word()
 }
 
 /// `0..1`, `0..20+` for a soft max, or nothing.
 pub fn range_text(v: &ValueSchema) -> Option<String> {
-    let (min, max) = v.range?;
-    let plus = if v.soft_max { "+" } else { "" };
-    Some(format!("{}..{}{plus}", num(min), num(max)))
-}
-
-fn num(x: f64) -> String {
-    if x.fract() == 0.0 && x.abs() < 1e15 {
-        format!("{}", x as i64)
-    } else {
-        format!("{x}")
-    }
+    v.range_text()
 }
 
 /// What a value is, in a few words: `float 0..1 Hz`, `choice a|b|c`, `vec2`.
 pub fn describe(v: &ValueSchema) -> String {
-    let mut parts = vec![kind_name(v.kind).to_string()];
-    if let Some(r) = range_text(v) {
-        parts.push(r);
-    }
-    if !v.choices.is_empty() {
-        parts.push(v.choices.join("|"));
-    }
-    if let Some(n) = v.len {
-        parts.push(format!("x{n}"));
-    }
-    if let Some(u) = &v.unit {
-        parts.push(u.clone());
-    }
-    parts.join(" ")
+    v.describe()
 }

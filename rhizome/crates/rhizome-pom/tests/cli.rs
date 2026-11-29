@@ -915,3 +915,203 @@ fn descriptor_takes_the_app_version_and_writes_to_a_file() {
     assert_eq!(d["version"], "0.4.0");
     assert_eq!(d["app"], "atlas");
 }
+
+// ---- the plugin bundle ----
+
+fn dir_of(name: &str) -> PathBuf {
+    PathBuf::from(file(name)).parent().unwrap().to_path_buf()
+}
+
+/// `plugin build` of Atlas with the toy app verb, into a fresh folder; returns that folder.
+fn build_atlas(extra_args: &[&str]) -> (PathBuf, Out) {
+    let into = dir_of("bundle");
+    let mut args = vec!["plugin", "build", "-o", into.to_str().unwrap()];
+    args.extend(extra_args);
+    let mut argv = vec!["atlas"];
+    argv.extend(args);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rhizome_pom::cli::run_with::<Atlas, Extra>(
+        "atlas",
+        argv.into_iter().map(Into::into),
+        &mut "".as_bytes(),
+        &mut out,
+        &mut err,
+        extra,
+    );
+    (
+        into,
+        Out {
+            code,
+            out: String::from_utf8(out).unwrap(),
+            err: String::from_utf8(err).unwrap(),
+        },
+    )
+}
+
+#[test]
+fn plugin_build_writes_the_manifest_the_descriptor_and_agents_md() {
+    let (into, o) = build_atlas(&["--app-version", "0.4.0"]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    let bundle = into.join("atlas.rhizome-plugin");
+    let mut names: Vec<_> = fs::read_dir(&bundle)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["AGENTS.md", "descriptor.json", "plugin.json"]);
+    assert!(!into.join("atlas.rhizome-plugin.zip").exists(), "no --zip");
+
+    let manifest: Json =
+        serde_json::from_str(&fs::read_to_string(bundle.join("plugin.json")).unwrap()).unwrap();
+    assert_eq!(
+        manifest,
+        json!({
+            "rhizome-plugin": 1, "app": "atlas", "name": "Atlas", "version": "0.4.0",
+            "extensions": ["atlas"], "contents": ["descriptor.json", "AGENTS.md"],
+        })
+    );
+    // the manifest's fields are written in a fixed order
+    let text = fs::read_to_string(bundle.join("plugin.json")).unwrap();
+    assert!(text.starts_with("{\n  \"rhizome-plugin\": 1,\n  \"app\": \"atlas\",\n  \"name\""));
+
+    // descriptor.json is exactly what `descriptor` writes
+    let d = cli(&["descriptor", "--app-version", "0.4.0"], "");
+    assert_eq!(
+        fs::read_to_string(bundle.join("descriptor.json")).unwrap(),
+        d.out
+    );
+}
+
+#[test]
+fn plugin_build_is_deterministic_and_unversioned_by_default() {
+    let (a, _) = build_atlas(&[]);
+    let (b, _) = build_atlas(&["--zip"]);
+    for f in ["plugin.json", "descriptor.json", "AGENTS.md"] {
+        assert_eq!(
+            fs::read(a.join("atlas.rhizome-plugin").join(f)).unwrap(),
+            fs::read(b.join("atlas.rhizome-plugin").join(f)).unwrap(),
+            "{f}"
+        );
+    }
+    let m: Json = serde_json::from_str(
+        &fs::read_to_string(a.join("atlas.rhizome-plugin/plugin.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(m["version"], Json::Null);
+    let (c, _) = build_atlas(&["--zip"]);
+    assert_eq!(
+        fs::read(b.join("atlas.rhizome-plugin.zip")).unwrap(),
+        fs::read(c.join("atlas.rhizome-plugin.zip")).unwrap(),
+        "the same bundle zips to the same bytes"
+    );
+}
+
+#[test]
+fn atlas_agents_md_is_pinned() {
+    let (into, o) = build_atlas(&[]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    let text = fs::read_to_string(into.join("atlas.rhizome-plugin/AGENTS.md")).unwrap();
+    golden("AGENTS-atlas.md", &text);
+}
+
+#[test]
+fn agents_md_names_nothing_the_model_did_not() {
+    // the same template on another model: its words, none of Atlas's
+    let into = dir_of("bundle-synth");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rhizome_pom::cli::run::<Synth>(
+        "synth",
+        ["synth", "plugin", "build", "-o", into.to_str().unwrap()].map(Into::into),
+        &mut "".as_bytes(),
+        &mut out,
+        &mut err,
+    );
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&err));
+    let text = fs::read_to_string(into.join("synth.rhizome-plugin/AGENTS.md")).unwrap();
+    assert!(
+        text.starts_with("# Synth: building and reading its files"),
+        "{text}"
+    );
+    assert!(text.contains(".synth"));
+    assert!(!text.to_lowercase().contains("atlas"), "{text}");
+}
+
+#[test]
+fn plugin_build_zip_unpacks_to_the_folder() {
+    let (into, o) = build_atlas(&["--zip"]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(o.out.contains("atlas.rhizome-plugin.zip"), "{}", o.out);
+    let unpacked = dir_of("unzipped");
+    rhizome_cli::plugins::unzip(
+        &fs::read(into.join("atlas.rhizome-plugin.zip")).unwrap(),
+        &unpacked,
+    )
+    .unwrap();
+    for f in ["plugin.json", "descriptor.json", "AGENTS.md"] {
+        assert_eq!(
+            fs::read(unpacked.join("atlas.rhizome-plugin").join(f)).unwrap(),
+            fs::read(into.join("atlas.rhizome-plugin").join(f)).unwrap(),
+            "{f}"
+        );
+    }
+}
+
+fn rhizome(plugins: &std::path::Path, args: &[&str]) -> Out {
+    let mut argv = vec!["rhizome"];
+    argv.extend(args);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rhizome_cli::run_in(
+        plugins,
+        argv.into_iter().map(Into::into),
+        &mut out,
+        &mut err,
+    );
+    Out {
+        code,
+        out: String::from_utf8(out).unwrap(),
+        err: String::from_utf8(err).unwrap(),
+    }
+}
+
+#[test]
+fn an_installed_atlas_plugin_gives_rhizome_the_descriptor_by_itself() {
+    let (into, o) = build_atlas(&["--zip", "--app-version", "0.4.0"]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    let plugins = dir_of("plugins");
+    let f = built();
+    let node = "/campaigns/west/north";
+
+    // nothing installed: opaque
+    let o = rhizome(&plugins, &["get", &f, node]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(o.out.contains("opaque"), "{}", o.out);
+
+    // installed from the zip
+    let zip = into.join("atlas.rhizome-plugin.zip");
+    let o = rhizome(&plugins, &["plugin", "install", zip.to_str().unwrap()]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(plugins.join("atlas/AGENTS.md").is_file());
+
+    let o = rhizome(&plugins, &["get", &f, node]);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(!o.out.contains("opaque"), "{}", o.out);
+    assert!(o.out.contains("map.size"), "{}", o.out);
+    assert!(
+        o.out.contains("vec2"),
+        "the descriptor's kinds show: {}",
+        o.out
+    );
+
+    let o = rhizome(&plugins, &["validate", &f]);
+    assert!(
+        o.out.contains("installed plugin") && o.out.contains("atlas"),
+        "{}",
+        o.out
+    );
+
+    // switched off, it is opaque again
+    let o = rhizome(&plugins, &["get", "--no-plugins", &f, node]);
+    assert!(o.out.contains("opaque"), "{}", o.out);
+    let o = rhizome(&plugins, &["validate", "--no-plugins", &f]);
+    assert!(o.out.contains("descriptor  none"), "{}", o.out);
+}

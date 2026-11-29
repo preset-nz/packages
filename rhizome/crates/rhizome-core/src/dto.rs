@@ -165,6 +165,58 @@ pub struct ValueSchema {
     pub choice_labels: BTreeMap<String, String>,
 }
 
+impl crate::value::ValueKind {
+    /// The kind's word in a descriptor and in text: `float`, `vec2`, `colour`.
+    pub const fn word(self) -> &'static str {
+        use crate::value::ValueKind as K;
+        match self {
+            K::Bool => "bool",
+            K::Int => "int",
+            K::Float => "float",
+            K::Text => "text",
+            K::Choice => "choice",
+            K::Vec2 => "vec2",
+            K::Vec3 => "vec3",
+            K::Colour => "colour",
+            K::Floats => "floats",
+            K::Shaped => "shaped",
+        }
+    }
+}
+
+impl ValueSchema {
+    /// `0..1`, `0..20+` for a soft max, or nothing.
+    pub fn range_text(&self) -> Option<String> {
+        let (min, max) = self.range?;
+        let plus = if self.soft_max { "+" } else { "" };
+        Some(format!("{}..{}{plus}", num(min), num(max)))
+    }
+
+    /// What the value is, in a few words: `float 0..1 Hz`, `choice a|b|c`, `vec2`.
+    pub fn describe(&self) -> String {
+        let mut parts = vec![self.kind.word().to_string()];
+        parts.extend(self.range_text());
+        if !self.choices.is_empty() {
+            parts.push(self.choices.join("|"));
+        }
+        if let Some(n) = self.len {
+            parts.push(format!("x{n}"));
+        }
+        if let Some(u) = &self.unit {
+            parts.push(u.clone());
+        }
+        parts.join(" ")
+    }
+}
+
+fn num(x: f64) -> String {
+    if x.fract() == 0.0 && x.abs() < 1e15 {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
+}
+
 fn value_schema(s: &ValueSpec) -> ValueSchema {
     ValueSchema {
         key: s.key.clone(),

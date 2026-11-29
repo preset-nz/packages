@@ -8,6 +8,7 @@
 //! <app> commands <file> [payload-json] [--json]
 //! <app> read  <file> [path]
 //! <app> descriptor [-o <file>] [--app-version <text>]
+//! <app> plugin build [-o <dir>] [--app-version <text>] [--zip]
 //! <app> set   <file> <path>/<key>=<value>…
 //! <app> <verb of its own> <file> [--set <path>/<key>=<value>]…
 //! ```
@@ -87,6 +88,24 @@
 //! with `--app-version <text>`. Commands carry no descriptions or payload schemas yet, so
 //! none are written.
 //!
+//! # The plugin bundle
+//!
+//! `plugin build` writes `<app>.rhizome-plugin/` into `-o <dir>` (default: the current
+//! folder), the bundle `rhizome plugin install` takes (`design/rhizome-tooling.md`):
+//!
+//! - `plugin.json`, the manifest: `rhizome-plugin` (1), `app` (the extension), `name`,
+//!   `version` (null unless `--app-version`), `extensions` and `contents`;
+//! - `descriptor.json`, byte for byte what `descriptor` writes;
+//! - `AGENTS.md`, generated: how an agent builds and reads this app's files with `<app>`'s
+//!   verbs (the harness's and the app's own, named and described as clap has them), the JSONL
+//!   shape, the `--set` grammar, the commands and every node type with its values. It is
+//!   the same for the same build.
+//!
+//! `--zip` also writes `<app>.rhizome-plugin.zip` beside the folder: stored entries under a
+//! `<app>.rhizome-plugin/` folder, a fixed timestamp, so the same bundle zips to the same
+//! bytes. Commands have no payload schemas yet, so `AGENTS.md` says so rather than
+//! guessing. Only the three files are written; others already in the folder are left.
+//!
 //! # Output and exit codes
 //!
 //! Results go to stdout. Refusals and warnings go to stderr, one per line, as
@@ -110,6 +129,9 @@ use rhizome_core::{CategorySchema, Schema, TypeSchema, Value, ValueKind, ValueSc
 use serde::Serialize;
 
 use crate::{Error, Host, ObjectModel, Pom, View};
+
+mod plugin;
+mod zipfile;
 
 /// The exit codes.
 const REFUSED: u8 = 1;
@@ -172,11 +194,32 @@ enum Verb {
         #[arg(long, value_name = "TEXT")]
         app_version: Option<String>,
     },
+    /// Build this app's plugin bundle: descriptor, manifest and AGENTS.md
+    Plugin {
+        #[command(subcommand)]
+        verb: PluginVerb,
+    },
     /// Print the document as JSON
     Read {
         file: String,
         /// Only this node and what is under it
         path: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum PluginVerb {
+    /// Write <app>.rhizome-plugin/: plugin.json, descriptor.json, AGENTS.md
+    Build {
+        /// The folder to write the bundle into (default: the current folder)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// The app's version, for the manifest and the descriptor (null when not given)
+        #[arg(long, value_name = "TEXT")]
+        app_version: Option<String>,
+        /// Also write <app>.rhizome-plugin.zip beside the folder
+        #[arg(long)]
+        zip: bool,
     },
 }
 
@@ -240,6 +283,19 @@ pub fn run_with<M: ObjectModel, A: Subcommand>(
 where
     M::Context: Default,
 {
+    let describe = |c: &clap::Command| {
+        let about = c.get_about().map(|a| a.to_string()).unwrap_or_default();
+        (
+            c.get_name().to_string(),
+            about.trim_end_matches('.').to_string(),
+        )
+    };
+    let harness_verbs: Vec<plugin::VerbInfo> =
+        Cli::command().get_subcommands().map(describe).collect();
+    let app_verbs: Vec<plugin::VerbInfo> = A::augment_subcommands(clap::Command::new(""))
+        .get_subcommands()
+        .map(describe)
+        .collect();
     let own: Vec<String> = Cli::command()
         .get_subcommands()
         .map(|c| c.get_name().to_string())
@@ -296,7 +352,14 @@ where
         stderr,
     };
     match parsed {
-        Parsed::Harness(verb) => dispatch(&pom, M::NAME, verb, &mut io),
+        Parsed::Harness(verb) => {
+            let verbs = Verbs {
+                cli: app,
+                harness: &harness_verbs,
+                own: &app_verbs,
+            };
+            dispatch(&pom, M::NAME, &verbs, verb, &mut io)
+        }
         Parsed::App(verb) => handler(&pom, verb, &mut io).map_or_else(|code| code, |()| 0),
     }
 }
@@ -363,7 +426,15 @@ fn say(io: &mut Io, code: u8, message: &str) -> u8 {
     code
 }
 
-fn dispatch(host: &dyn Host, name: &str, verb: Verb, io: &mut Io) -> u8 {
+/// What `plugin build` needs to say about the command line itself.
+struct Verbs<'a> {
+    /// The program's name as the app gave it to `main`.
+    cli: &'a str,
+    harness: &'a [plugin::VerbInfo],
+    own: &'a [plugin::VerbInfo],
+}
+
+fn dispatch(host: &dyn Host, name: &str, verbs: &Verbs, verb: Verb, io: &mut Io) -> u8 {
     match verb {
         Verb::New { file, force } => {
             let path = Path::new(&file);
@@ -463,7 +534,7 @@ fn dispatch(host: &dyn Host, name: &str, verb: Verb, io: &mut Io) -> u8 {
             if let Err(e) = host.new_document() {
                 return say(io, USAGE, &e.to_string());
             }
-            let text = descriptor(host, name, app_version);
+            let text = descriptor_text(&descriptor(host, name, app_version));
             match output {
                 None => {
                     let _ = write!(io.stdout, "{text}");
@@ -477,6 +548,19 @@ fn dispatch(host: &dyn Host, name: &str, verb: Verb, io: &mut Io) -> u8 {
             }
             0
         }
+        Verb::Plugin { verb } => match verb {
+            PluginVerb::Build {
+                output,
+                app_version,
+                zip,
+            } => {
+                if let Err(e) = host.new_document() {
+                    return say(io, USAGE, &e.to_string());
+                }
+                let d = descriptor(host, name, app_version);
+                build_plugin(&d, verbs, output.as_deref(), zip, io)
+            }
+        },
         Verb::Read { file, path } => {
             if let Err(code) = open(host, &file, io) {
                 return code;
@@ -522,8 +606,8 @@ struct DescribedCommand {
     label: String,
 }
 
-/// The descriptor of the document `host` has open: pretty JSON, one final newline.
-fn descriptor(host: &dyn Host, name: &str, version: Option<String>) -> String {
+/// The descriptor of the document `host` has open.
+fn descriptor<'a>(host: &'a dyn Host, name: &'a str, version: Option<String>) -> Descriptor<'a> {
     let Schema { categories, types } = host.view().schema;
     let commands = host
         .commands(&json!({}))
@@ -533,7 +617,7 @@ fn descriptor(host: &dyn Host, name: &str, version: Option<String>) -> String {
             label: c.label,
         })
         .collect();
-    let d = Descriptor {
+    Descriptor {
         plugin: 1,
         app: host.extension(),
         name,
@@ -541,8 +625,51 @@ fn descriptor(host: &dyn Host, name: &str, version: Option<String>) -> String {
         categories,
         types,
         commands,
-    };
-    serde_json::to_string_pretty(&d).expect("a descriptor is JSON") + "\n"
+    }
+}
+
+/// The descriptor as written: pretty JSON, one final newline.
+fn descriptor_text(d: &Descriptor) -> String {
+    serde_json::to_string_pretty(d).expect("a descriptor is JSON") + "\n"
+}
+
+/// Writes `<dir>/<app>.rhizome-plugin/` (and with `zip` its `.zip`), saying what it wrote.
+fn build_plugin(
+    d: &Descriptor,
+    verbs: &Verbs,
+    output: Option<&Path>,
+    zip: bool,
+    io: &mut Io,
+) -> u8 {
+    let parent = output.unwrap_or(Path::new("."));
+    let folder = parent.join(format!("{}.rhizome-plugin", d.app));
+    let files = [
+        ("plugin.json", plugin::manifest(d)),
+        (plugin::DESCRIPTOR, descriptor_text(d)),
+        (
+            plugin::AGENTS,
+            plugin::agents_md(d, verbs.cli, verbs.harness, verbs.own),
+        ),
+    ];
+    if let Err(e) = std::fs::create_dir_all(&folder) {
+        return say(io, USAGE, &format!("{}: {e}", folder.display()));
+    }
+    for (file, text) in &files {
+        if let Err(e) = std::fs::write(folder.join(file), text) {
+            return say(io, USAGE, &format!("{}: {e}", folder.join(file).display()));
+        }
+    }
+    let _ = writeln!(io.stdout, "wrote {}", folder.display());
+    if zip {
+        let target = parent.join(format!("{}.rhizome-plugin.zip", d.app));
+        let prefix = format!("{}.rhizome-plugin", d.app);
+        let bytes = zipfile::zip_folder(&folder, &prefix).and_then(|b| std::fs::write(&target, b));
+        if let Err(e) = bytes {
+            return say(io, USAGE, &format!("{}: {e}", target.display()));
+        }
+        let _ = writeln!(io.stdout, "wrote {}", target.display());
+    }
+    0
 }
 
 fn parse_payload(text: Option<&str>) -> Result<Json, String> {

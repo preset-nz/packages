@@ -5,17 +5,19 @@
 //! come through as opaque nodes, values as read. With one, the types it declares load as
 //! real nodes (shape and range checked, no app rules) and the rest stays opaque.
 //!
-//! [`registry`] is the one place the registry is picked. Story 8's plugin lookup (find the
-//! installed descriptor by the header's `"app"`) goes there and nothing else changes.
+//! [`registry`] is the one place the registry is picked, by a [`Lookup`]: the descriptor the
+//! caller gave (`--descriptor`), else the one an installed plugin carries for the file's app
+//! ([`crate::plugins`]), else none. [`Loaded::descriptor`] says which was used.
 
 use std::fmt;
-use std::path::Path as FsPath;
+use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 
 use rhizome_core::{Error, Header, Issue, Registry, Tree, header};
 use serde_json::Value as Json;
 
 use crate::descriptor::Descriptor;
+use crate::plugins::Plugins;
 
 /// What loading a file did to its content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,9 +53,60 @@ pub fn effect(issue: &Issue) -> Effect {
     }
 }
 
+/// Where a file's descriptor comes from.
+#[derive(Clone, Debug, Default)]
+pub struct Lookup {
+    /// A descriptor the caller named. It wins, and a file of another app is refused.
+    pub given: Option<Descriptor>,
+    /// The plugins folder to look the file's app up in when nothing was given; `None` turns
+    /// the lookup off (`--no-plugins`).
+    pub plugins: Option<PathBuf>,
+}
+
+impl Lookup {
+    /// No descriptor at all: every type opaque.
+    pub fn none() -> Lookup {
+        Lookup::default()
+    }
+
+    /// Only this descriptor.
+    pub fn given(d: Descriptor) -> Lookup {
+        Lookup {
+            given: Some(d),
+            plugins: None,
+        }
+    }
+
+    /// The installed plugin for the file's app, if there is one, in this plugins folder.
+    pub fn installed(dir: impl Into<PathBuf>) -> Lookup {
+        Lookup {
+            given: None,
+            plugins: Some(dir.into()),
+        }
+    }
+}
+
+/// Where the descriptor a file loaded against came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// `--descriptor`.
+    Given,
+    /// An installed plugin: its folder.
+    Plugin(PathBuf),
+}
+
+/// The descriptor a file loaded against.
+#[derive(Clone, Debug)]
+pub struct Used {
+    pub descriptor: Descriptor,
+    pub from: Origin,
+}
+
 pub struct Loaded {
     pub tree: Tree,
     pub header: Header,
+    /// The descriptor the file loaded against; `None` when every type is opaque.
+    pub descriptor: Option<Used>,
     pub issues: Vec<(Effect, Issue)>,
 }
 
@@ -106,30 +159,53 @@ impl From<Error> for LoadError {
     }
 }
 
-/// The registry a file loads against: the descriptor's, or the empty one.
+/// The registry a file loads against, and the descriptor it was built from.
 ///
 /// The file's app is the header's `"app"`, else its extension (`extension`, from the path
-/// when there is one). A descriptor for another app is refused, whatever the file holds. A
-/// file that names no app either way is let through: the descriptor was asked for by name,
-/// and there is nothing to contradict it.
+/// when there is one). A descriptor given by name for another app is refused, whatever the
+/// file holds; a file that names no app either way is let through, because there is nothing
+/// to contradict it. With none given, the plugin installed for the file's app supplies its
+/// descriptor; a file with no app, or an app with no plugin, gets the empty registry.
 pub fn registry(
     header: &Header,
     extension: Option<&str>,
-    descriptor: Option<&Descriptor>,
-) -> Result<Arc<Registry>, LoadError> {
-    let Some(d) = descriptor else {
-        return Ok(Registry::builder().build().expect("an empty registry"));
-    };
+    lookup: &Lookup,
+) -> Result<(Arc<Registry>, Option<Used>), LoadError> {
     let app = header.app.as_deref().or(extension);
-    if let Some(app) = app
-        && app != d.app
+    let used = if let Some(d) = &lookup.given {
+        if let Some(app) = app
+            && app != d.app
+        {
+            return Err(LoadError::Descriptor(format!(
+                "this file was written by `{app}`, but the descriptor is for `{}`",
+                d.app
+            )));
+        }
+        Some(Used {
+            descriptor: d.clone(),
+            from: Origin::Given,
+        })
+    } else if let (Some(dir), Some(app)) = (&lookup.plugins, app)
+        && let Some(bundle) = Plugins::new(dir).find(app)
     {
-        return Err(LoadError::Descriptor(format!(
-            "this file was written by `{app}`, but the descriptor is for `{}`",
-            d.app
-        )));
-    }
-    d.registry().map_err(LoadError::Descriptor)
+        let descriptor = bundle.descriptor().map_err(|m| {
+            LoadError::Descriptor(format!(
+                "the installed plugin for `{app}` ({}) can't be used: {m}; --no-plugins reads the file without it",
+                bundle.path.display()
+            ))
+        })?;
+        Some(Used {
+            descriptor,
+            from: Origin::Plugin(bundle.path),
+        })
+    } else {
+        None
+    };
+    let registry = match &used {
+        Some(u) => u.descriptor.registry().map_err(LoadError::Descriptor)?,
+        None => Registry::builder().build().expect("an empty registry"),
+    };
+    Ok((registry, used))
 }
 
 /// The extension of a path, for backfilling a header with no `"app"`.
@@ -137,17 +213,15 @@ pub fn extension_of(path: Option<&FsPath>) -> Option<String> {
     Some(path?.extension()?.to_str()?.to_string())
 }
 
-pub fn load(
-    text: &str,
-    extension: Option<&str>,
-    descriptor: Option<&Descriptor>,
-) -> Result<Loaded, LoadError> {
+pub fn load(text: &str, extension: Option<&str>, lookup: &Lookup) -> Result<Loaded, LoadError> {
     let header = header(text)?;
-    let (tree, report) = Tree::load(text, registry(&header, extension, descriptor)?)?;
+    let (registry, descriptor) = registry(&header, extension, lookup)?;
+    let (tree, report) = Tree::load(text, registry)?;
     let issues = report.issues.into_iter().map(|i| (effect(&i), i)).collect();
     Ok(Loaded {
         tree,
         header,
+        descriptor,
         issues,
     })
 }

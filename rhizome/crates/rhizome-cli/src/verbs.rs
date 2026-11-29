@@ -9,7 +9,8 @@ use serde_json::{Value as Json, json};
 
 use crate::descriptor::{self, Descriptor};
 use crate::diff;
-use crate::load::{self, Effect, LoadError, Loaded};
+use crate::load::{self, Effect, LoadError, Loaded, Lookup, Origin};
+use crate::plugins::{self, InstallError, Plugins};
 use crate::source::Source;
 
 pub const REFUSED: u8 = 1;
@@ -29,6 +30,10 @@ pub struct Cli {
     /// ranges and defaults. Used by tree, ls, get, validate and diff
     #[arg(long, global = true, value_name = "FILE")]
     descriptor: Option<PathBuf>,
+    /// Don't look for the file's descriptor in the installed plugins (opaque unless
+    /// --descriptor is given)
+    #[arg(long, global = true)]
+    no_plugins: bool,
     #[command(subcommand)]
     verb: Verb,
 }
@@ -63,6 +68,11 @@ enum Verb {
         /// A descriptor file, as `<app> descriptor` writes it
         descriptor: PathBuf,
     },
+    /// Installed plugins: install one, list them, find where they live
+    Plugin {
+        #[command(subcommand)]
+        verb: PluginVerb,
+    },
     /// The canonical text: to stdout, or rewrite the file
     Fmt {
         file: String,
@@ -72,6 +82,26 @@ enum Verb {
         /// Print nothing; exit 1 if the file is not canonical
         #[arg(long)]
         check: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum PluginVerb {
+    /// Install a plugin bundle (a folder, or its .zip) for its app. One version per app: the
+    /// newest wins
+    Install {
+        /// `<app>.rhizome-plugin/` or `<app>.rhizome-plugin.zip`, as `<app> plugin build` writes
+        bundle: PathBuf,
+        /// Replace the installed plugin even when it is newer than this one
+        #[arg(long)]
+        force: bool,
+    },
+    /// The installed plugins: app, name, version, folder
+    List,
+    /// Where plugins are installed, or with an app, where that app's plugin is
+    Path {
+        /// An app id (a file extension); exits 1 if it has no installed plugin
+        app: Option<String>,
     },
 }
 
@@ -105,21 +135,28 @@ fn read_descriptor(path: &PathBuf) -> Result<Descriptor, Fail> {
     Descriptor::parse(&text).or_else(|m| fail(USAGE, format!("{}: {m}", path.display())))
 }
 
-pub fn dispatch(cli: &Cli, out: &mut dyn Write) -> Done {
+/// Runs the parsed command line. `plugins` is the folder plugins are installed in.
+pub fn dispatch(cli: &Cli, plugins: &std::path::Path, out: &mut dyn Write) -> Done {
     let json = cli.json;
-    if let Verb::Schema { descriptor } = &cli.verb {
-        return schema(&read_descriptor(descriptor)?, json, out);
+    match &cli.verb {
+        Verb::Schema { descriptor } => return schema(&read_descriptor(descriptor)?, json, out),
+        Verb::Plugin { verb } => return plugin(verb, &Plugins::new(plugins), json, out),
+        _ => {}
     }
-    let d = cli.descriptor.as_ref().map(read_descriptor).transpose()?;
-    let d = d.as_ref();
+    let lookup = match &cli.descriptor {
+        Some(path) => Lookup::given(read_descriptor(path)?),
+        None if cli.no_plugins => Lookup::none(),
+        None => Lookup::installed(plugins),
+    };
+    let d = &lookup;
     match &cli.verb {
         Verb::Tree { file } => tree(&open(&Source::parse(file), d)?, json, out),
         Verb::Ls { file, path } => ls(&open(&Source::parse(file), d)?, path.as_deref(), json, out),
-        Verb::Get { file, path } => get(&open(&Source::parse(file), d)?, d, path, json, out),
+        Verb::Get { file, path } => get(&open(&Source::parse(file), d)?, path, json, out),
         Verb::Diff { a, b } => diff_files(a, b, d, json, out),
         Verb::Validate { file, all } => validate(file, d, *all, json, out),
         Verb::Fmt { file, write, check } => fmt(file, *write, *check, out),
-        Verb::Schema { .. } => unreachable!("handled above"),
+        Verb::Schema { .. } | Verb::Plugin { .. } => unreachable!("handled above"),
     }
 }
 
@@ -127,10 +164,10 @@ fn read(source: &Source) -> Result<String, Fail> {
     source.read().or_else(|m| fail(USAGE, m))
 }
 
-fn open(source: &Source, descriptor: Option<&Descriptor>) -> Result<Loaded, Fail> {
+fn open(source: &Source, lookup: &Lookup) -> Result<Loaded, Fail> {
     let text = read(source)?;
     let ext = load::extension_of(source.path());
-    load::load(&text, ext.as_deref(), descriptor)
+    load::load(&text, ext.as_deref(), lookup)
         .or_else(|e| fail(USAGE, format!("{}: {e}", source.label())))
 }
 
@@ -228,13 +265,8 @@ fn ls(l: &Loaded, path: Option<&str>, json: bool, out: &mut dyn Write) -> Done {
     Ok(0)
 }
 
-fn get(
-    l: &Loaded,
-    descriptor: Option<&Descriptor>,
-    path: &str,
-    json: bool,
-    out: &mut dyn Write,
-) -> Done {
+fn get(l: &Loaded, path: &str, json: bool, out: &mut dyn Write) -> Done {
+    let descriptor = l.descriptor.as_ref().map(|u| &u.descriptor);
     let node = find(l, path)?;
     let record = l
         .records()
@@ -359,19 +391,13 @@ fn section(out: &mut dyn Write, name: &str, v: &Json) -> Result<(), std::io::Err
     Ok(())
 }
 
-fn diff_files(
-    a: &str,
-    b: &str,
-    descriptor: Option<&Descriptor>,
-    json: bool,
-    out: &mut dyn Write,
-) -> Done {
+fn diff_files(a: &str, b: &str, lookup: &Lookup, json: bool, out: &mut dyn Write) -> Done {
     let (sa, sb) = (Source::parse(a), Source::parse(b));
     let (ra, rb) = (
         sa.resolved(&sb).or_else(|m| fail(USAGE, m))?,
         sb.resolved(&sa).or_else(|m| fail(USAGE, m))?,
     );
-    let (la, lb) = (open(&ra, descriptor)?, open(&rb, descriptor)?);
+    let (la, lb) = (open(&ra, lookup)?, open(&rb, lookup)?);
     let (ca, cb) = (la.records(), lb.records());
     let entries = diff::diff(&ca, &cb);
     if json {
@@ -388,17 +414,11 @@ fn diff_files(
     Ok(0)
 }
 
-fn validate(
-    file: &str,
-    descriptor: Option<&Descriptor>,
-    all: bool,
-    json: bool,
-    out: &mut dyn Write,
-) -> Done {
+fn validate(file: &str, lookup: &Lookup, all: bool, json: bool, out: &mut dyn Write) -> Done {
     let source = Source::parse(file);
     let text = read(&source)?;
     let ext = load::extension_of(source.path());
-    let l = match load::load(&text, ext.as_deref(), descriptor) {
+    let l = match load::load(&text, ext.as_deref(), lookup) {
         Ok(l) => l,
         // the descriptor is for another app: that is a usage error, not a verdict on the file
         Err(e @ LoadError::Descriptor(_)) => {
@@ -412,6 +432,7 @@ fn validate(
             return fail(REFUSED, format!("{}: {e}", source.label()));
         }
     };
+    let descriptor = l.descriptor.as_ref();
     let count = |e: Effect| l.issues.iter().filter(|(x, _)| *x == e).count();
     let (kept, warnings, lossy) = (
         count(Effect::Kept),
@@ -429,7 +450,11 @@ fn validate(
             "ok": !l.lossy(),
             "format": l.header.version,
             "app": l.header.app,
-            "descriptor": descriptor.map(|d| &d.app),
+            "descriptor": descriptor.map(|u| &u.descriptor.app),
+            "descriptor_from": descriptor.map(|u| match &u.from {
+                Origin::Given => json!("--descriptor"),
+                Origin::Plugin(p) => json!({"plugin": p}),
+            }),
             "nodes": l.tree.len(),
             "kept": kept,
             "warnings": warnings,
@@ -445,8 +470,19 @@ fn validate(
         "app     {}",
         l.header.app.as_deref().unwrap_or("(none)")
     )?;
-    if let Some(d) = descriptor {
-        writeln!(out, "descriptor  {} ({})", d.app, d.name)?;
+    match descriptor {
+        Some(u) => {
+            let from = match &u.from {
+                Origin::Given => "--descriptor".to_string(),
+                Origin::Plugin(p) => format!("installed plugin {}", p.display()),
+            };
+            writeln!(
+                out,
+                "descriptor  {} ({}), from {from}",
+                u.descriptor.app, u.descriptor.name
+            )?;
+        }
+        None => writeln!(out, "descriptor  none, every type opaque")?,
     }
     writeln!(out, "nodes   {}", l.tree.len())?;
     for (e, i) in &l.issues {
@@ -479,7 +515,7 @@ fn validate(
 fn fmt(file: &str, write: bool, check: bool, out: &mut dyn Write) -> Done {
     let source = Source::parse(file);
     let text = read(&source)?;
-    let l = load::load(&text, None, None)
+    let l = load::load(&text, None, &Lookup::none())
         .or_else(|e| fail(USAGE, format!("{}: {e}", source.label())))?;
     if l.lossy() {
         let first = l
@@ -609,4 +645,91 @@ fn value_line(v: &ValueSchema) -> String {
         s.push_str(&format!("  \"{label}\""));
     }
     s
+}
+
+/// `rhizome plugin install | list | path`.
+fn plugin(verb: &PluginVerb, plugins: &Plugins, json: bool, out: &mut dyn Write) -> Done {
+    match verb {
+        PluginVerb::Install { bundle, force } => {
+            let done = plugins.install(bundle, *force).or_else(|e| {
+                fail(
+                    match e {
+                        InstallError::Older { .. } => REFUSED,
+                        InstallError::Bad(_) => USAGE,
+                    },
+                    e.to_string(),
+                )
+            })?;
+            let b = &done.bundle;
+            let version = b.version.as_deref().unwrap_or("no version");
+            if json {
+                let doc = json!({
+                    "app": b.app, "name": b.name, "version": b.version, "path": b.path,
+                    "replaced": done.replaced.as_ref().map(|r| json!({"version": r})),
+                });
+                writeln!(out, "{}", serde_json::to_string_pretty(&doc).expect("json"))?;
+            } else {
+                let was = match &done.replaced {
+                    None => String::new(),
+                    Some(v) => format!(", replacing {}", v.as_deref().unwrap_or("no version")),
+                };
+                writeln!(
+                    out,
+                    "installed {} ({version}) at {}{was}",
+                    b.app,
+                    b.path.display()
+                )?;
+            }
+            Ok(0)
+        }
+        PluginVerb::List => {
+            let all = plugins.list();
+            if json {
+                let rows: Vec<Json> = all
+                    .iter()
+                    .map(|b| json!({"app": b.app, "name": b.name, "version": b.version, "path": b.path}))
+                    .collect();
+                writeln!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&rows).expect("json")
+                )?;
+            } else if all.is_empty() {
+                writeln!(out, "no plugins installed in {}", plugins.dir().display())?;
+            } else {
+                let w = |f: fn(&plugins::Bundle) -> usize| all.iter().map(f).max().unwrap_or(0);
+                let (wa, wn) = (w(|b| b.app.len()), w(|b| b.name.len()));
+                for b in &all {
+                    writeln!(
+                        out,
+                        "{:<wa$}  {:<wn$}  {:<10}  {}",
+                        b.app,
+                        b.name,
+                        b.version.as_deref().unwrap_or("-"),
+                        b.path.display()
+                    )?;
+                }
+            }
+            Ok(0)
+        }
+        PluginVerb::Path { app } => match app {
+            None => {
+                writeln!(out, "{}", plugins.dir().display())?;
+                Ok(0)
+            }
+            Some(app) => match plugins.find(app) {
+                Some(b) => {
+                    writeln!(out, "{}", b.path.display())?;
+                    Ok(0)
+                }
+                None => fail(
+                    REFUSED,
+                    format!(
+                        "no plugin installed for `{app}` in {}",
+                        plugins.dir().display()
+                    ),
+                ),
+            },
+        },
+    }
 }
