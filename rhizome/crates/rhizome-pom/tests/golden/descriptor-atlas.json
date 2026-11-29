@@ -1,0 +1,194 @@
+{
+  "rhizome-plugin": 1,
+  "app": "atlas",
+  "name": "Atlas",
+  "version": null,
+  "categories": [
+    {
+      "name": "presets",
+      "origin": "loaded"
+    },
+    {
+      "name": "campaigns",
+      "origin": "loaded"
+    },
+    {
+      "name": "themes",
+      "origin": "loaded"
+    }
+  ],
+  "types": [
+    {
+      "name": "campaign",
+      "categories": [
+        "campaigns"
+      ],
+      "refs": [
+        "palette"
+      ]
+    },
+    {
+      "name": "grid",
+      "categories": [
+        "campaigns"
+      ]
+    },
+    {
+      "name": "map",
+      "categories": [
+        "campaigns"
+      ],
+      "values": [
+        {
+          "key": "map.size",
+          "kind": "vec2",
+          "default": [
+            800.0,
+            600.0
+          ]
+        }
+      ],
+      "refs": [
+        "palette"
+      ]
+    },
+    {
+      "name": "palette",
+      "categories": [
+        "themes"
+      ],
+      "values": [
+        {
+          "key": "palette.fill",
+          "kind": "text",
+          "default": "#000000"
+        },
+        {
+          "key": "palette.line",
+          "kind": "text",
+          "default": "#ffffff"
+        }
+      ]
+    },
+    {
+      "name": "paper",
+      "categories": [
+        "campaigns"
+      ]
+    },
+    {
+      "name": "preset",
+      "categories": [
+        "presets"
+      ],
+      "values": [
+        {
+          "key": "preset.for",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "key": "preset.label",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "key": "preset.state",
+          "kind": "text",
+          "default": "null"
+        }
+      ]
+    },
+    {
+      "name": "terrain",
+      "categories": [
+        "campaigns"
+      ],
+      "values": [
+        {
+          "key": "terrain.seed",
+          "kind": "int",
+          "default": 0,
+          "range": [
+            0.0,
+            999.0
+          ]
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "id": "file.save",
+      "label": "Save"
+    },
+    {
+      "id": "file.revert",
+      "label": "Revert to Saved"
+    },
+    {
+      "id": "edit.undo",
+      "label": "Undo"
+    },
+    {
+      "id": "edit.redo",
+      "label": "Redo"
+    },
+    {
+      "id": "edit.delete",
+      "label": "Delete"
+    },
+    {
+      "id": "edit.duplicate",
+      "label": "Duplicate"
+    },
+    {
+      "id": "edit.copy",
+      "label": "Copy"
+    },
+    {
+      "id": "edit.paste",
+      "label": "Paste"
+    },
+    {
+      "id": "value.set",
+      "label": "Set Value"
+    },
+    {
+      "id": "values.set",
+      "label": "Set Values"
+    },
+    {
+      "id": "node.add",
+      "label": "New"
+    },
+    {
+      "id": "preset.apply",
+      "label": "Apply Preset"
+    },
+    {
+      "id": "preset.save",
+      "label": "Save Preset…"
+    },
+    {
+      "id": "preset.update",
+      "label": "Update Preset"
+    },
+    {
+      "id": "preset.rename",
+      "label": "Rename Preset…"
+    },
+    {
+      "id": "preset.delete",
+      "label": "Delete Preset"
+    },
+    {
+      "id": "preset.export",
+      "label": "Export Presets…"
+    },
+    {
+      "id": "preset.import",
+      "label": "Import Presets…"
+    }
+  ]
+}

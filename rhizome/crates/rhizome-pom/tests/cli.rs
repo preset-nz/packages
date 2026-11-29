@@ -837,3 +837,81 @@ fn an_app_verb_named_like_a_harness_verb_panics() {
         |_, _, _| Ok(()),
     );
 }
+
+// ---- the descriptor ----
+
+/// Compares `text` with `tests/golden/<name>`; `RHIZOME_BLESS=1` rewrites it instead. The
+/// descriptor is the contract `rhizome-cli` reads (its tests read these same files), so a
+/// change in what it writes must be seen and blessed.
+fn golden(name: &str, text: &str) {
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(name);
+    if std::env::var_os("RHIZOME_BLESS").is_some() {
+        fs::write(&file, text).expect("write golden");
+        return;
+    }
+    let expected = fs::read_to_string(&file)
+        .unwrap_or_else(|_| panic!("no golden {name}; run `just bless` and read it"));
+    assert_eq!(expected, text, "{name} differs from its golden");
+}
+
+#[test]
+fn descriptor_of_atlas_is_pinned() {
+    let o = cli(&["descriptor"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    golden("descriptor-atlas.json", &o.out);
+}
+
+#[test]
+fn descriptor_of_synth_is_pinned() {
+    let o = cli_on::<Synth>(&["descriptor"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    golden("descriptor-synth.json", &o.out);
+}
+
+#[test]
+fn a_descriptor_names_its_app_and_is_deterministic() {
+    let a = cli(&["descriptor"], "");
+    let b = cli(&["descriptor"], "");
+    assert_eq!(a.out, b.out, "no timestamps, a stable order");
+    let d: Json = serde_json::from_str(&a.out).unwrap();
+    assert_eq!(d["rhizome-plugin"], 1);
+    assert_eq!(d["app"], "atlas", "the extension, not the name");
+    assert_eq!(d["name"], "Atlas");
+    assert_eq!(
+        d["version"],
+        Json::Null,
+        "POM doesn't know the app's version"
+    );
+    let names: Vec<&str> = d["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(names, sorted, "types in name order");
+    let ids: Vec<&str> = d["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert!(
+        ids.contains(&"node.add") && ids.contains(&"value.set"),
+        "{ids:?}"
+    );
+}
+
+#[test]
+fn descriptor_takes_the_app_version_and_writes_to_a_file() {
+    let out = file("descriptor.json");
+    let o = cli(&["descriptor", "-o", &out, "--app-version", "0.4.0"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(o.out.starts_with("wrote "), "{}", o.out);
+    let d: Json = serde_json::from_str(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(d["version"], "0.4.0");
+    assert_eq!(d["app"], "atlas");
+}

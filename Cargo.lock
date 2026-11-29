@@ -2757,6 +2757,7 @@ version = "0.1.8"
 dependencies = [
  "clap",
  "rhizome-core",
+ "serde",
  "serde_json",
 ]
 

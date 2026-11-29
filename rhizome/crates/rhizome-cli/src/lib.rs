@@ -7,6 +7,7 @@
 //! rhizome diff     <a> <b>                 the changeset from a to b
 //! rhizome validate <file>                  the header and the load report
 //! rhizome fmt      <file> [--write|--check]  the canonical text
+//! rhizome schema   <descriptor>            what an app's descriptor declares
 //! ```
 //!
 //! Human output by default; `--json` (on any verb) for an agent. Exit codes follow
@@ -15,13 +16,20 @@
 //! run (usage, a file that won't read, a file that isn't a rhizome file, git failing).
 //! `validate` reports a file that isn't a rhizome file as 1: that is its answer.
 //!
-//! # No app model
+//! # No app model, or a descriptor
 //!
-//! Every file loads against an empty registry, so every node type is unknown and decision
-//! 29's opaque loading keeps it all: the nodes are shown as `opaque`, their values as the raw
-//! JSON the file holds. Nothing is dropped, so `fmt` of a valid file is byte-stable. Story 7's
-//! descriptor and story 8's plugin lookup replace [`load::registry`] and add names and
-//! ranges; the verbs do not change.
+//! By default every file loads against an empty registry, so every node type is unknown and
+//! decision 29's opaque loading keeps it all: the nodes are shown as `opaque`, their values as
+//! the raw JSON the file holds. Nothing is dropped, so `fmt` of a valid file is byte-stable.
+//!
+//! `--descriptor <file>` (on `tree`, `ls`, `get`, `validate` and `diff`) takes the file an
+//! app's `<app> descriptor` wrote. The types it declares load as real nodes, checked for shape
+//! and range (a value out of range is clamped, which `validate` reports as lossy) but not
+//! against the app's own rules, which are code. `get` then shows each value with its label,
+//! range and default, an unset one as `(default)`. A descriptor for another app than the
+//! file's header (or, with no `"app"`, its extension) names is refused, exit 2. See
+//! [`descriptor`]. Story 8's plugin lookup will pick the descriptor by that app id, in
+//! [`load::registry`] and nowhere else.
 //!
 //! # Files and git
 //!
@@ -34,6 +42,7 @@
 //! Only `fmt --write` writes, and only the file it read, only when its text changes, and
 //! never when loading dropped or changed anything (the file would lose data; run `validate`).
 
+pub mod descriptor;
 mod diff;
 pub mod load;
 pub mod source;

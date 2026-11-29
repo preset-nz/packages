@@ -1,15 +1,21 @@
-//! Loading a file with no app model.
+//! Loading a file, with or without an app's descriptor.
 //!
-//! Every node type is unknown without a descriptor, so the file loads against an empty
+//! Without a descriptor every node type is unknown, so the file loads against an empty
 //! registry and decision 29's opaque loading keeps everything: unknown categories and types
-//! come through as opaque nodes, values as read. This is the one place the registry is
-//! made, so a descriptor-built registry (story 7) or an app plugin (story 8) replaces
-//! [`registry`] and nothing else.
+//! come through as opaque nodes, values as read. With one, the types it declares load as
+//! real nodes (shape and range checked, no app rules) and the rest stays opaque.
+//!
+//! [`registry`] is the one place the registry is picked. Story 8's plugin lookup (find the
+//! installed descriptor by the header's `"app"`) goes there and nothing else changes.
 
+use std::fmt;
+use std::path::Path as FsPath;
 use std::sync::Arc;
 
-use rhizome_core::{Header, Issue, Registry, Tree, header};
+use rhizome_core::{Error, Header, Issue, Registry, Tree, header};
 use serde_json::Value as Json;
+
+use crate::descriptor::Descriptor;
 
 /// What loading a file did to its content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,14 +81,69 @@ impl Loaded {
     }
 }
 
-/// The registry every verb loads against: no categories, no types.
-pub fn registry() -> Arc<Registry> {
-    Registry::builder().build().expect("an empty registry")
+/// Why a file didn't load.
+#[derive(Debug)]
+pub enum LoadError {
+    /// Not a rhizome file, or one this build can't read (core's words).
+    File(Error),
+    /// The file is fine but the descriptor can't be used on it (another app's, or one that
+    /// doesn't make a registry).
+    Descriptor(String),
 }
 
-pub fn load(text: &str) -> rhizome_core::Result<Loaded> {
+impl fmt::Display for LoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LoadError::File(e) => write!(f, "{e}"),
+            LoadError::Descriptor(m) => write!(f, "{m}"),
+        }
+    }
+}
+
+impl From<Error> for LoadError {
+    fn from(e: Error) -> Self {
+        LoadError::File(e)
+    }
+}
+
+/// The registry a file loads against: the descriptor's, or the empty one.
+///
+/// The file's app is the header's `"app"`, else its extension (`extension`, from the path
+/// when there is one). A descriptor for another app is refused, whatever the file holds. A
+/// file that names no app either way is let through: the descriptor was asked for by name,
+/// and there is nothing to contradict it.
+pub fn registry(
+    header: &Header,
+    extension: Option<&str>,
+    descriptor: Option<&Descriptor>,
+) -> Result<Arc<Registry>, LoadError> {
+    let Some(d) = descriptor else {
+        return Ok(Registry::builder().build().expect("an empty registry"));
+    };
+    let app = header.app.as_deref().or(extension);
+    if let Some(app) = app
+        && app != d.app
+    {
+        return Err(LoadError::Descriptor(format!(
+            "this file was written by `{app}`, but the descriptor is for `{}`",
+            d.app
+        )));
+    }
+    d.registry().map_err(LoadError::Descriptor)
+}
+
+/// The extension of a path, for backfilling a header with no `"app"`.
+pub fn extension_of(path: Option<&FsPath>) -> Option<String> {
+    Some(path?.extension()?.to_str()?.to_string())
+}
+
+pub fn load(
+    text: &str,
+    extension: Option<&str>,
+    descriptor: Option<&Descriptor>,
+) -> Result<Loaded, LoadError> {
     let header = header(text)?;
-    let (tree, report) = Tree::load(text, registry())?;
+    let (tree, report) = Tree::load(text, registry(&header, extension, descriptor)?)?;
     let issues = report.issues.into_iter().map(|i| (effect(&i), i)).collect();
     Ok(Loaded {
         tree,

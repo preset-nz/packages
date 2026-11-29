@@ -60,7 +60,7 @@ invariants:
 [group('quality')]
 bless:
     RHIZOME_BLESS=1 cargo test -p rhizome-core --test acid --test core_workflows --test wire
-    RHIZOME_BLESS=1 cargo test -p rhizome-pom --test workflows --test wire
+    RHIZOME_BLESS=1 cargo test -p rhizome-pom --features cli --test workflows --test wire --test cli
     git status --short crates/*/tests
 
 # Format the code (Biome, cargo fmt)

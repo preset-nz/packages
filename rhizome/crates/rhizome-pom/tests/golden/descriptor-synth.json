@@ -1,0 +1,195 @@
+{
+  "rhizome-plugin": 1,
+  "app": "synth",
+  "name": "Synth",
+  "version": null,
+  "categories": [
+    {
+      "name": "presets",
+      "origin": "loaded"
+    },
+    {
+      "name": "voices",
+      "origin": "loaded"
+    },
+    {
+      "name": "mods",
+      "origin": "loaded"
+    }
+  ],
+  "types": [
+    {
+      "name": "lfo",
+      "categories": [
+        "mods"
+      ],
+      "values": [
+        {
+          "key": "lfo.rate",
+          "kind": "float",
+          "default": 1.0,
+          "range": [
+            0.01,
+            20.0
+          ]
+        }
+      ],
+      "bindable": [
+        {
+          "key": "depth",
+          "kind": "float",
+          "default": 0.5,
+          "range": [
+            -1.0,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "osc",
+      "categories": [
+        "voices"
+      ],
+      "values": [
+        {
+          "key": "osc.on",
+          "kind": "bool",
+          "default": false
+        },
+        {
+          "key": "osc.mix",
+          "kind": "float",
+          "default": 0.0,
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "key": "osc.pitch",
+          "kind": "float",
+          "default": 0.0,
+          "range": [
+            -24.0,
+            24.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "preset",
+      "categories": [
+        "presets"
+      ],
+      "values": [
+        {
+          "key": "preset.for",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "key": "preset.label",
+          "kind": "text",
+          "default": ""
+        },
+        {
+          "key": "preset.state",
+          "kind": "text",
+          "default": "null"
+        }
+      ]
+    },
+    {
+      "name": "voice",
+      "categories": [
+        "voices"
+      ],
+      "values": [
+        {
+          "key": "voice.gain",
+          "kind": "float",
+          "default": 1.0,
+          "range": [
+            0.0,
+            1.0
+          ]
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "id": "file.save",
+      "label": "Save"
+    },
+    {
+      "id": "file.revert",
+      "label": "Revert to Saved"
+    },
+    {
+      "id": "edit.undo",
+      "label": "Undo"
+    },
+    {
+      "id": "edit.redo",
+      "label": "Redo"
+    },
+    {
+      "id": "edit.delete",
+      "label": "Delete"
+    },
+    {
+      "id": "edit.duplicate",
+      "label": "Duplicate"
+    },
+    {
+      "id": "edit.copy",
+      "label": "Copy"
+    },
+    {
+      "id": "edit.paste",
+      "label": "Paste"
+    },
+    {
+      "id": "value.set",
+      "label": "Set Value"
+    },
+    {
+      "id": "values.set",
+      "label": "Set Values"
+    },
+    {
+      "id": "node.add",
+      "label": "New"
+    },
+    {
+      "id": "preset.apply",
+      "label": "Apply Preset"
+    },
+    {
+      "id": "preset.save",
+      "label": "Save Preset…"
+    },
+    {
+      "id": "preset.update",
+      "label": "Update Preset"
+    },
+    {
+      "id": "preset.rename",
+      "label": "Rename Preset…"
+    },
+    {
+      "id": "preset.delete",
+      "label": "Delete Preset"
+    },
+    {
+      "id": "preset.export",
+      "label": "Export Presets…"
+    },
+    {
+      "id": "preset.import",
+      "label": "Import Presets…"
+    }
+  ]
+}

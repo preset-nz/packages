@@ -7,6 +7,7 @@
 //! <app> apply <file> <script.jsonl | -> [--keep-going]
 //! <app> commands <file> [payload-json] [--json]
 //! <app> read  <file> [path]
+//! <app> descriptor [-o <file>] [--app-version <text>]
 //! <app> set   <file> <path>/<key>=<value>…
 //! <app> <verb of its own> <file> [--set <path>/<key>=<value>]…
 //! ```
@@ -71,6 +72,21 @@
 //! App verbs are listed in `--help` after the harness's. One named like a harness verb
 //! panics at startup, in release too.
 //!
+//! # The descriptor
+//!
+//! `descriptor` writes the plugin descriptor (`design/rhizome-tooling.md`): what a generic
+//! tool needs to understand this app's files without the app. It is read off a fresh
+//! document, so it can't drift from the code: `rhizome-plugin` (the descriptor's format, 1),
+//! `app` ([`ObjectModel::EXTENSION`]), `name` ([`ObjectModel::NAME`]), `version`,
+//! `categories`, `types` (core's [`Schema`], values in declaration order, with the labels,
+//! descriptions and units the registry carries) and `commands` (id and label). Types come in
+//! name order, categories and commands in declaration order, and nothing is time-stamped, so
+//! the same build writes the same bytes. Written to stdout, or to `-o <file>`.
+//!
+//! The app's version isn't known to POM, so `version` is `null` unless the caller says it
+//! with `--app-version <text>`. Commands carry no descriptions or payload schemas yet, so
+//! none are written.
+//!
 //! # Output and exit codes
 //!
 //! Results go to stdout. Refusals and warnings go to stderr, one per line, as
@@ -90,7 +106,8 @@ use clap::error::ErrorKind;
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use serde_json::{Value as Json, json};
 
-use rhizome_core::{Schema, Value, ValueKind, ValueSchema};
+use rhizome_core::{CategorySchema, Schema, TypeSchema, Value, ValueKind, ValueSchema};
+use serde::Serialize;
 
 use crate::{Error, Host, ObjectModel, Pom, View};
 
@@ -145,6 +162,15 @@ enum Verb {
         /// `/node/path/key=value`, or `Name/key=value` where the app resolves names
         #[arg(required = true)]
         assignments: Vec<String>,
+    },
+    /// Write the plugin descriptor: types, values, commands, for tools that don't have the app
+    Descriptor {
+        /// Write to this file instead of stdout
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// The app's version, for the descriptor's `version` (null when not given)
+        #[arg(long, value_name = "TEXT")]
+        app_version: Option<String>,
     },
     /// Print the document as JSON
     Read {
@@ -270,7 +296,7 @@ where
         stderr,
     };
     match parsed {
-        Parsed::Harness(verb) => dispatch(&pom, verb, &mut io),
+        Parsed::Harness(verb) => dispatch(&pom, M::NAME, verb, &mut io),
         Parsed::App(verb) => handler(&pom, verb, &mut io).map_or_else(|code| code, |()| 0),
     }
 }
@@ -337,7 +363,7 @@ fn say(io: &mut Io, code: u8, message: &str) -> u8 {
     code
 }
 
-fn dispatch(host: &dyn Host, verb: Verb, io: &mut Io) -> u8 {
+fn dispatch(host: &dyn Host, name: &str, verb: Verb, io: &mut Io) -> u8 {
     match verb {
         Verb::New { file, force } => {
             let path = Path::new(&file);
@@ -430,6 +456,27 @@ fn dispatch(host: &dyn Host, verb: Verb, io: &mut Io) -> u8 {
             let _ = writeln!(io.stdout, "set {} value(s) in {file}", sets.len());
             0
         }
+        Verb::Descriptor {
+            output,
+            app_version,
+        } => {
+            if let Err(e) = host.new_document() {
+                return say(io, USAGE, &e.to_string());
+            }
+            let text = descriptor(host, name, app_version);
+            match output {
+                None => {
+                    let _ = write!(io.stdout, "{text}");
+                }
+                Some(path) => {
+                    if let Err(e) = std::fs::write(&path, text) {
+                        return say(io, USAGE, &format!("{}: {e}", path.display()));
+                    }
+                    let _ = writeln!(io.stdout, "wrote {}", path.display());
+                }
+            }
+            0
+        }
         Verb::Read { file, path } => {
             if let Err(code) = open(host, &file, io) {
                 return code;
@@ -454,6 +501,48 @@ fn dispatch(host: &dyn Host, verb: Verb, io: &mut Io) -> u8 {
             0
         }
     }
+}
+
+/// The plugin descriptor's fields, in the order they are written.
+#[derive(Serialize)]
+struct Descriptor<'a> {
+    #[serde(rename = "rhizome-plugin")]
+    plugin: u32,
+    app: &'a str,
+    name: &'a str,
+    version: Option<String>,
+    categories: Vec<CategorySchema>,
+    types: Vec<TypeSchema>,
+    commands: Vec<DescribedCommand>,
+}
+
+#[derive(Serialize)]
+struct DescribedCommand {
+    id: String,
+    label: String,
+}
+
+/// The descriptor of the document `host` has open: pretty JSON, one final newline.
+fn descriptor(host: &dyn Host, name: &str, version: Option<String>) -> String {
+    let Schema { categories, types } = host.view().schema;
+    let commands = host
+        .commands(&json!({}))
+        .into_iter()
+        .map(|c| DescribedCommand {
+            id: c.id,
+            label: c.label,
+        })
+        .collect();
+    let d = Descriptor {
+        plugin: 1,
+        app: host.extension(),
+        name,
+        version,
+        categories,
+        types,
+        commands,
+    };
+    serde_json::to_string_pretty(&d).expect("a descriptor is JSON") + "\n"
 }
 
 fn parse_payload(text: Option<&str>) -> Result<Json, String> {
