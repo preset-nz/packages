@@ -1300,3 +1300,51 @@ fn history_lists_every_step() {
     assert_eq!(t.redo_labels().next(), t.redo_label());
     assert_eq!(t.history_len(), t.undo_labels().count());
 }
+
+#[test]
+fn the_app_is_an_opaque_header_field_after_the_version() {
+    let t = built();
+    let plain = t.serialise();
+    assert_eq!(header(&plain).unwrap().app, None, "serialise names no app");
+
+    let text = t.serialise_for("loom");
+    assert!(
+        text.starts_with("{\n  \"rhizome\": 1,\n  \"app\": \"loom\",\n  \"nodes\""),
+        "{}",
+        &text[..60]
+    );
+    assert_eq!(text, t.serialise_for("loom"), "byte-stable");
+    let h = header(&text).unwrap();
+    assert_eq!(
+        (h.version, h.app.as_deref()),
+        (FORMAT_VERSION, Some("loom"))
+    );
+
+    // the app doesn't touch the nodes, and a load keeps none of it
+    let (loaded, report) = Tree::load(&text, registry()).unwrap();
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+    assert_eq!(loaded.serialise(), plain);
+    assert!(loaded.diff(&t.snapshot()).is_empty());
+
+    // a fragment isn't an app's file
+    let frag = t.extract(["/images/sky"]).unwrap().to_text();
+    assert_eq!(header(&frag).unwrap().app, None);
+}
+
+#[test]
+fn unknown_header_keys_are_ignored_and_a_bad_app_is_refused() {
+    let t = built();
+    let mut doc: serde_json::Value = serde_json::from_str(&t.serialise_for("loom")).unwrap();
+    doc["written_by"] = "a newer build".into();
+    doc["extra"] = serde_json::json!({"anything": [1, 2]});
+    let text = serde_json::to_string_pretty(&doc).unwrap();
+    let (loaded, report) = Tree::load(&text, registry()).unwrap();
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+    assert_eq!(loaded.serialise(), t.serialise());
+    assert_eq!(header(&text).unwrap().app.as_deref(), Some("loom"));
+
+    doc["app"] = 3.into();
+    let bad = serde_json::to_string(&doc).unwrap();
+    assert!(matches!(header(&bad), Err(Error::Format(_))));
+    assert!(matches!(header("{}"), Err(Error::Format(_))));
+}

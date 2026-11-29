@@ -79,6 +79,12 @@ fn new_file() -> String {
     let f = file("a.atlas");
     let o = cli(&["new", &f], "");
     assert_eq!(o.code, 0, "{}", o.err);
+    let text = std::fs::read_to_string(&f).unwrap();
+    assert_eq!(
+        rhizome_core::header(&text).unwrap().app.as_deref(),
+        Some("atlas"),
+        "a file the CLI saves names its app"
+    );
     f
 }
 

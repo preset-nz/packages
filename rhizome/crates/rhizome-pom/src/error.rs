@@ -7,6 +7,10 @@ pub enum Error {
     Io { path: String, message: String },
     #[error("the document has no file yet; save it as something first")]
     NoPath,
+    #[error("{path} doesn't say which app made it, and its name doesn't either")]
+    NoApp { path: String },
+    #[error("this is a {found} file; this app opens {expected} files")]
+    WrongApp { found: String, expected: String },
     #[error("{0}")]
     Preset(String),
     #[error("no command `{0}`")]

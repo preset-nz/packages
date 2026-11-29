@@ -174,7 +174,13 @@ impl Tree {
 
     /// The file text: canonical, byte-stable JSON.
     pub fn serialise(&self) -> String {
-        file::serialise(&self.state)
+        file::serialise(&self.state, None)
+    }
+
+    /// The file text with `"app": app` in the header, right after `"rhizome"`: what an app's
+    /// files carry. Core treats the id as opaque. See [`header`](crate::header) to read it back.
+    pub fn serialise_for(&self, app: &str) -> String {
+        file::serialise(&self.state, Some(app))
     }
 
     pub fn snapshot(&self) -> Snapshot {

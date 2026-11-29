@@ -354,7 +354,7 @@ impl<M: ObjectModel> Host for Pom<M> {
     }
 
     fn tree(&self) -> String {
-        self.lock().doc.tree().serialise()
+        self.lock().doc.tree().serialise_for(M::EXTENSION)
     }
 
     fn view(&self) -> View {

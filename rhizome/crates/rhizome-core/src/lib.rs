@@ -28,7 +28,7 @@ pub use dto::{
 };
 pub use edit::{At, Edit};
 pub use error::{Error, Result};
-pub use file::{FORMAT_VERSION, Fragment, Issue, LoadReport, PasteReport};
+pub use file::{FORMAT_VERSION, Fragment, Header, Issue, LoadReport, PasteReport, header};
 pub use id::{IdSource, NodeId};
 pub use op::{Applied, Op, OpRef};
 pub use path::{Path, valid_name};

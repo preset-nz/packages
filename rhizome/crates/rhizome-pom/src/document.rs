@@ -73,6 +73,30 @@ impl Store for MemoryStore {
     }
 }
 
+/// The app a file at `path` belongs to: the one its header names, else the one its extension
+/// stands for (files from before the header carried the app). Refused when neither says,
+/// or when it isn't `expected`.
+fn check_app(text: &str, path: &Path, expected: &str) -> Result<()> {
+    let found = match rhizome_core::header(text)?.app {
+        Some(app) => app,
+        None => path
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .filter(|e| !e.is_empty())
+            .ok_or_else(|| Error::NoApp {
+                path: path.display().to_string(),
+            })?,
+    };
+    if found.eq_ignore_ascii_case(expected) {
+        Ok(())
+    } else {
+        Err(Error::WrongApp {
+            found,
+            expected: expected.to_string(),
+        })
+    }
+}
+
 fn io(path: &Path, e: std::io::Error) -> Error {
     Error::Io {
         path: path.display().to_string(),
@@ -149,6 +173,7 @@ impl<M: ObjectModel> Document<M> {
         let path = path.as_ref();
         let model = Model::<M>::build(cx)?;
         let text = store.read(path).map_err(|e| io(path, e))?;
+        check_app(&text, path, M::EXTENSION)?;
         let (tree, mut report) = Tree::load_with_ids(&text, model.registry.clone(), ids)?;
         report_breaches(&model, &tree, &mut report);
         Ok((
@@ -243,7 +268,7 @@ impl<M: ObjectModel> Document<M> {
     }
 
     fn write(&mut self, path: &Path) -> Result<()> {
-        let text = self.tree.serialise();
+        let text = self.tree.serialise_for(M::EXTENSION);
         self.store.write(path, &text).map_err(|e| io(path, e))?;
         self.tree.mark_saved();
         Ok(())
@@ -253,6 +278,7 @@ impl<M: ObjectModel> Document<M> {
     pub fn revert(&mut self) -> Result<LoadReport> {
         let path = self.path.clone().ok_or(Error::NoPath)?;
         let text = self.store.read(&path).map_err(|e| io(&path, e))?;
+        check_app(&text, &path, M::EXTENSION)?;
         let (tree, mut report) = Tree::load(&text, self.model.registry.clone())?;
         report_breaches(&self.model, &tree, &mut report);
         self.tree = tree;

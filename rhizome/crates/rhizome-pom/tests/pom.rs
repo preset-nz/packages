@@ -863,3 +863,107 @@ fn a_new_document_starts_with_what_the_model_says() {
     assert!(!d.is_unsaved(), "a new document isn't edited");
     assert_eq!(d.tree().seq(), 0);
 }
+
+// ---------------------------------------------------------------- the app in the file header
+
+fn app_of(text: &str) -> Option<String> {
+    rhizome_core::header(text).unwrap().app
+}
+
+#[test]
+fn a_save_names_the_app_by_its_extension() {
+    let (mut d, store, _, _) = synth();
+    d.save_as("/songs/one").unwrap();
+    let text = store.get("/songs/one.synth").unwrap();
+    assert!(
+        text.starts_with("{\n  \"rhizome\": 1,\n  \"app\": \"synth\",\n"),
+        "{}",
+        &text[..50]
+    );
+    // whatever the file is called
+    d.save_as("/songs/renamed.txt").unwrap();
+    assert_eq!(
+        app_of(&store.get("/songs/renamed.txt").unwrap()).as_deref(),
+        Some("synth")
+    );
+    let (again, report) = Document::<Synth>::open(store, "/songs/renamed.txt").unwrap();
+    assert!(report.issues.is_empty());
+    assert!(!again.is_unsaved());
+}
+
+#[test]
+fn a_file_without_an_app_takes_it_from_its_extension_and_gains_it_on_save() {
+    let (d, _, _, _) = synth();
+    let old = d.tree().serialise();
+    assert_eq!(app_of(&old), None);
+    let store = MemoryStore::default();
+    store.put("/old.synth", &old);
+    let (mut again, report) = Document::<Synth>::open(store.clone(), "/old.synth").unwrap();
+    assert!(report.issues.is_empty());
+    assert!(!again.is_unsaved());
+    again.save().unwrap();
+    let text = store.get("/old.synth").unwrap();
+    assert_eq!(app_of(&text).as_deref(), Some("synth"));
+    assert_eq!(
+        text,
+        d.tree().serialise_for("synth"),
+        "only the header field is new"
+    );
+    // revert reads the same way
+    store.put("/old.synth", &old);
+    again.revert().unwrap();
+}
+
+#[test]
+fn a_file_that_names_another_app_is_refused() {
+    let (d, _, _, _) = synth();
+    let store = MemoryStore::default();
+    // the field wins over a matching extension
+    store.put("/a.synth", &d.tree().serialise_for("atlas"));
+    let err = Document::<Synth>::open(store.clone(), "/a.synth")
+        .err()
+        .unwrap();
+    assert_eq!(
+        err.to_string(),
+        "this is a atlas file; this app opens synth files"
+    );
+    // and over a foreign one
+    store.put("/a.atlas", &d.tree().serialise_for("synth"));
+    assert!(Document::<Synth>::open(store.clone(), "/a.atlas").is_ok());
+    // a file without the field and with another app's extension
+    store.put("/b.atlas", &d.tree().serialise());
+    assert!(matches!(
+        Document::<Synth>::open(store, "/b.atlas").err().unwrap(),
+        Error::WrongApp { found, expected } if found == "atlas" && expected == "synth"
+    ));
+}
+
+#[test]
+fn a_file_that_names_its_app_neither_way_is_refused() {
+    let (d, _, _, _) = synth();
+    let store = MemoryStore::default();
+    store.put("/bare", &d.tree().serialise());
+    let err = Document::<Synth>::open(store.clone(), "/bare")
+        .err()
+        .unwrap();
+    assert!(matches!(err, Error::NoApp { .. }), "{err}");
+    assert!(err.to_string().contains("doesn't say which app made it"));
+    // a trailing dot gives no extension either
+    store.put("/bare.", &d.tree().serialise());
+    assert!(matches!(
+        Document::<Synth>::open(store, "/bare.").err().unwrap(),
+        Error::NoApp { .. }
+    ));
+}
+
+#[test]
+fn unknown_header_keys_are_ignored_on_open() {
+    let (d, _, _, _) = synth();
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&d.tree().serialise_for("synth")).unwrap();
+    doc["written_by"] = "later".into();
+    let store = MemoryStore::default();
+    store.put("/k.synth", &serde_json::to_string(&doc).unwrap());
+    let (_, report) = Document::<Synth>::open(store, "/k.synth").unwrap();
+    assert!(report.issues.is_empty());
+}

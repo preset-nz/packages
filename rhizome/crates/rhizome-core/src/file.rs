@@ -83,13 +83,16 @@ struct Record {
 struct Doc<'a> {
     rhizome: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    app: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     fragment: Option<&'a FragmentInfo>,
     nodes: &'a [Record],
 }
 
-fn to_text(fragment: Option<&FragmentInfo>, nodes: &[Record]) -> String {
+fn to_text(app: Option<&str>, fragment: Option<&FragmentInfo>, nodes: &[Record]) -> String {
     let doc = Doc {
         rhizome: FORMAT_VERSION,
+        app,
         fragment,
         nodes,
     };
@@ -157,9 +160,33 @@ fn records(state: &State, ids: &BTreeSet<NodeId>) -> Vec<Record> {
         .collect()
 }
 
-pub(crate) fn serialise(state: &State) -> String {
+pub(crate) fn serialise(state: &State, app: Option<&str>) -> String {
     let all: BTreeSet<NodeId> = state.nodes.keys().copied().collect();
-    to_text(None, &records(state, &all))
+    to_text(app, None, &records(state, &all))
+}
+
+/// What a file's header says, read without loading the nodes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Header {
+    /// The format version.
+    pub version: u64,
+    /// The id of the app that wrote the file, if it says. Opaque here: core knows no app.
+    pub app: Option<String>,
+}
+
+/// Reads a file's header (a fragment's too) without loading it. Fails as `load` would on
+/// text that isn't a rhizome file this build reads. Other header keys are ignored.
+pub fn header(text: &str) -> Result<Header> {
+    let doc = read_doc(text)?;
+    let app = match doc.get("app") {
+        None => None,
+        Some(Json::String(a)) if !a.is_empty() => Some(a.clone()),
+        Some(_) => return Err(Error::Format("`app` should be a non-empty string".into())),
+    };
+    Ok(Header {
+        version: FORMAT_VERSION,
+        app,
+    })
 }
 
 // ---- reading ----
@@ -640,7 +667,7 @@ impl PartialEq for Record {
 
 impl Fragment {
     pub fn to_text(&self) -> String {
-        to_text(Some(&self.info), &self.nodes)
+        to_text(None, Some(&self.info), &self.nodes)
     }
 
     pub fn from_text(text: &str) -> Result<Fragment> {
