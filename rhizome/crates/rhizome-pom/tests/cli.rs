@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rhizome_core::IdSource;
+use rhizome_core::{IdSource, NodeType, Origin, Path, Tree};
 use rhizome_pom::*;
 use serde_json::{Value as Json, json};
 
@@ -12,6 +12,10 @@ use serde_json::{Value as Json, json};
 #[path = "models/atlas.rs"]
 mod atlas;
 use atlas::Atlas;
+#[allow(dead_code)]
+#[path = "models/synth.rs"]
+mod synth;
+use synth::Synth;
 
 struct Out {
     code: u8,
@@ -20,10 +24,17 @@ struct Out {
 }
 
 fn cli(args: &[&str], stdin: &str) -> Out {
+    cli_on::<Atlas>(args, stdin)
+}
+
+fn cli_on<M: ObjectModel>(args: &[&str], stdin: &str) -> Out
+where
+    M::Context: Default,
+{
     let mut argv = vec!["atlas"];
     argv.extend(args);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = rhizome_pom::cli::run::<Atlas>(
+    let code = rhizome_pom::cli::run::<M>(
         "atlas",
         argv.into_iter().map(Into::into),
         &mut stdin.as_bytes(),
@@ -348,4 +359,344 @@ fn fixture_run_steps_as_jsonl_give_the_runners_tree() {
     let o = cli(&["apply", &f, "-"], &script(&lines));
     assert_eq!(o.code, 0, "{}", o.err);
     assert_eq!(shape(direct["rows"].as_array().unwrap()), shape(&rows(&f)));
+}
+
+// ---- set ----
+
+/// A map with a terrain, in a file.
+fn with_a_map() -> String {
+    let f = new_file();
+    let o = cli(&["apply", &f, "-"], &build());
+    assert_eq!(o.code, 0, "{}", o.err);
+    f
+}
+
+fn value(f: &str, path: &str, key: &str) -> Json {
+    rows(f).into_iter().find(|r| r["path"] == path).unwrap()["values"][key].clone()
+}
+
+#[test]
+fn set_a_float_style_value_and_a_vector_by_path() {
+    let f = with_a_map();
+    let o = cli(
+        &[
+            "set",
+            &f,
+            "/campaigns/west/north/hills/terrain.seed=42",
+            "/campaigns/west/north/map.size=[1024, 768]",
+        ],
+        "",
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert!(o.out.contains("set 2 value(s)"), "{}", o.out);
+    assert_eq!(
+        value(&f, "/campaigns/west/north/hills", "terrain.seed"),
+        json!(42)
+    );
+    assert_eq!(
+        value(&f, "/campaigns/west/north", "map.size"),
+        json!([1024.0, 768.0])
+    );
+}
+
+#[test]
+fn a_float_with_a_dotted_key_and_a_bool() {
+    // Atlas has no plain float; Synth's `osc.pitch` is one, and its key holds a dot
+    let f = file("a.synth");
+    assert_eq!(cli_on::<Synth>(&["new", &f], "").code, 0);
+    let add = run_line(
+        "node.add",
+        json!({"parent": "/voices", "type": "osc", "name": "o"}),
+    );
+    assert_eq!(
+        cli_on::<Synth>(&["apply", &f, "-"], &script(&[add])).code,
+        0
+    );
+    let o = cli_on::<Synth>(
+        &[
+            "set",
+            &f,
+            "/voices/o/osc.pitch=-7.5",
+            "/voices/o/osc.on=true",
+        ],
+        "",
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    let o = cli_on::<Synth>(&["read", &f], "");
+    let v: Json = serde_json::from_str(&o.out).unwrap();
+    let row = v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["path"] == "/voices/o")
+        .unwrap();
+    assert_eq!(row["values"]["osc.pitch"], json!(-7.5));
+    assert_eq!(row["values"]["osc.on"], json!(true));
+    // out of range (-24..=24) is the object model's refusal
+    let o = cli_on::<Synth>(&["set", &f, "/voices/o/osc.pitch=99"], "");
+    assert_eq!(o.code, 1);
+    assert!(o.err.contains("values.set:"), "{}", o.err);
+    assert_eq!(
+        cli_on::<Synth>(&["set", &f, "/voices/o/osc.pitch=nan"], "").code,
+        1
+    );
+}
+
+#[test]
+fn text_is_taken_as_written_even_with_slashes_and_equals() {
+    let f = with_a_map();
+    let o = cli(&["set", &f, "/themes/p/palette.fill=a/b=c"], "");
+    // no such node: refused, and the grammar still found the key
+    assert_eq!(o.code, 1);
+    assert!(
+        o.err
+            .contains("/themes/p/palette.fill: no node at /themes/p"),
+        "{}",
+        o.err
+    );
+    let o = cli(
+        &[
+            "run",
+            &f,
+            "node.add",
+            r#"{"parent":"/themes","type":"palette","name":"p"}"#,
+        ],
+        "",
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    let o = cli(&["set", &f, "/themes/p/palette.fill=a/b=c"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(value(&f, "/themes/p", "palette.fill"), json!("a/b=c"));
+}
+
+#[test]
+fn several_sets_are_one_edit() {
+    // in memory, so the undo steps can be counted
+    let pom = Pom::<Atlas>::new(|| Box::new(MemoryStore::default()), IdSource::sequential).unwrap();
+    pom.new_document().unwrap();
+    for l in build().lines().filter(|l| l.starts_with('{')) {
+        let v: Json = serde_json::from_str(l).unwrap();
+        pom.run(v["run"]["id"].as_str().unwrap(), &v["run"]["payload"], None)
+            .unwrap();
+    }
+    let steps = |p: &Pom<Atlas>| p.read(|d| d.tree().history_len());
+    let before = steps(&pom);
+    let sets = rhizome_pom::cli::parse_sets(&[
+        "/campaigns/west/north/map.size=[10, 20]",
+        "/campaigns/west/north/hills/terrain.seed=5",
+    ])
+    .unwrap();
+    rhizome_pom::cli::apply_sets(&pom, &sets).unwrap();
+    assert_eq!(steps(&pom), before + 1, "one edit for both");
+    assert_eq!(pom.status().undo.as_deref(), Some("Set Values"));
+}
+
+#[test]
+fn a_bad_set_refuses_the_whole_batch_and_the_file_is_untouched() {
+    let f = with_a_map();
+    let before = fs::read(&f).unwrap();
+    let o = cli(
+        &[
+            "set",
+            &f,
+            "/campaigns/west/north/hills/terrain.seed=5",
+            "/campaigns/west/north/hills/nope=1",
+            "/campaigns/west/north/hills/terrain.seed=high",
+            "/campaigns/west/ghost/terrain.seed=1",
+        ],
+        "",
+    );
+    assert_eq!(o.code, 1);
+    // each refusal names the node, the key and why
+    assert!(o.err.contains("/campaigns/west/north/hills/nope: /campaigns/west/north/hills (terrain) has no value `nope`; it has terrain.seed"), "{}", o.err);
+    assert!(
+        o.err
+            .contains("/campaigns/west/north/hills/terrain.seed: `high` isn't a whole number"),
+        "{}",
+        o.err
+    );
+    assert!(
+        o.err
+            .contains("/campaigns/west/ghost/terrain.seed: no node at /campaigns/west/ghost"),
+        "{}",
+        o.err
+    );
+    assert!(o.err.contains("unchanged"), "{}", o.err);
+    assert_eq!(fs::read(&f).unwrap(), before);
+}
+
+#[test]
+fn a_value_that_doesnt_fit_its_kind_is_refused() {
+    let f = with_a_map();
+    let before = fs::read(&f).unwrap();
+    for bad in [
+        "/campaigns/west/north/map.size=1920",
+        "/campaigns/west/north/map.size=[1, 2, 3]",
+        "/campaigns/west/north/map.size=big",
+    ] {
+        let o = cli(&["set", &f, bad], "");
+        assert_eq!(o.code, 1, "{bad}");
+        assert!(o.err.contains("map.size: `"), "{}", o.err);
+        assert!(o.err.contains("JSON like [1920, 1080]"), "{}", o.err);
+    }
+    assert_eq!(fs::read(&f).unwrap(), before);
+}
+
+#[test]
+fn the_object_models_own_refusal_leaves_the_file_unchanged() {
+    // terrain.seed is 0..=999: reads as an int, so values.set refuses it
+    let f = with_a_map();
+    let before = fs::read(&f).unwrap();
+    let o = cli(
+        &[
+            "set",
+            &f,
+            "/campaigns/west/north/map.size=[5, 5]",
+            "/campaigns/west/north/hills/terrain.seed=5000",
+        ],
+        "",
+    );
+    assert_eq!(o.code, 1);
+    assert!(o.err.contains("values.set:"), "{}", o.err);
+    assert_eq!(fs::read(&f).unwrap(), before);
+}
+
+#[test]
+fn malformed_assignments_are_usage_errors() {
+    let f = with_a_map();
+    let before = fs::read(&f).unwrap();
+    for bad in ["/campaigns/west/north/map.size", "map.size=1", "/a/=1"] {
+        assert_eq!(cli(&["set", &f, bad], "").code, 2, "{bad}");
+    }
+    assert_eq!(cli(&["set", &f], "").code, 2, "needs an assignment");
+    assert_eq!(fs::read(&f).unwrap(), before);
+}
+
+#[test]
+fn a_name_is_refused_without_a_resolver() {
+    let f = with_a_map();
+    let o = cli(&["set", &f, "hills/terrain.seed=5"], "");
+    assert_eq!(o.code, 1);
+    assert!(
+        o.err.contains("no node named hills; use a path like /"),
+        "{}",
+        o.err
+    );
+}
+
+/// A model whose people see labels: a layer's name is its `label` value, and may hold `/`.
+struct Layers;
+
+impl ObjectModel for Layers {
+    const NAME: &'static str = "Layers";
+    const EXTENSION: &'static str = "layers";
+    type Projection = ();
+    type Context = ();
+
+    fn kinds(k: &mut Kinds, _: &()) {
+        k.category("layers", Origin::Loaded);
+        k.kind(
+            NodeType::new("layer")
+                .in_categories(&["layers"])
+                .text("label", "")
+                .float("layer.opacity", 0.0..=1.0, 1.0)
+                .bool("layer.on", true),
+        );
+    }
+
+    fn resolve(tree: &Tree, name: &str) -> Vec<Path> {
+        tree.nodes()
+            .iter()
+            .filter(|n| n.type_name() == "layer")
+            .filter(|n| n.value("label").is_some_and(|v| v.to_json() == json!(name)))
+            .map(|n| n.path())
+            .collect()
+    }
+}
+
+fn layers_file() -> String {
+    let f = file("a.layers");
+    assert_eq!(cli_on::<Layers>(&["new", &f], "").code, 0);
+    let lines: Vec<String> = [
+        ("l1", "Sky"),
+        ("l2", "Growth/JPEG Corrupt"),
+        ("l3", "Twin"),
+        ("l4", "Twin"),
+    ]
+    .iter()
+    .flat_map(|(id, label)| {
+        [
+            run_line(
+                "node.add",
+                json!({"parent": "/layers", "type": "layer", "name": id}),
+            ),
+            run_line(
+                "value.set",
+                json!({"at": format!("/layers/{id}"), "key": "label", "value": label}),
+            ),
+        ]
+    })
+    .collect();
+    let o = cli_on::<Layers>(&["apply", &f, "-"], &script(&lines));
+    assert_eq!(o.code, 0, "{}", o.err);
+    f
+}
+
+#[test]
+fn the_name_hook_resolves_one_match() {
+    let f = layers_file();
+    let o = cli_on::<Layers>(
+        &[
+            "set",
+            &f,
+            "Growth/JPEG Corrupt/layer.opacity=0.25",
+            "Sky/layer.on=false",
+            "/layers/l3/layer.opacity=0.5",
+        ],
+        "",
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    let o = cli_on::<Layers>(&["read", &f], "");
+    let v: Json = serde_json::from_str(&o.out).unwrap();
+    let row = |p: &str| {
+        v["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["path"] == p)
+            .unwrap()["values"]
+            .clone()
+    };
+    assert_eq!(row("/layers/l2")["layer.opacity"], json!(0.25));
+    assert_eq!(row("/layers/l1")["layer.on"], json!(false));
+    assert_eq!(row("/layers/l3")["layer.opacity"], json!(0.5));
+}
+
+#[test]
+fn the_name_hook_refuses_no_match_and_ambiguous() {
+    let f = layers_file();
+    let before = fs::read(&f).unwrap();
+    let o = cli_on::<Layers>(&["set", &f, "Moon/layer.opacity=0.5"], "");
+    assert_eq!(o.code, 1);
+    assert!(
+        o.err.contains("no node named Moon; use a path like /"),
+        "{}",
+        o.err
+    );
+    let o = cli_on::<Layers>(
+        &["set", &f, "Sky/layer.opacity=0.5", "Twin/layer.opacity=0.5"],
+        "",
+    );
+    assert_eq!(o.code, 1);
+    assert!(
+        o.err
+            .contains("Twin is ambiguous; it could be /layers/l3, /layers/l4"),
+        "{}",
+        o.err
+    );
+    assert_eq!(
+        fs::read(&f).unwrap(),
+        before,
+        "Sky was fine, the batch still refused"
+    );
 }

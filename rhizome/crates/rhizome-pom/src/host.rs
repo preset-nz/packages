@@ -138,6 +138,12 @@ pub trait Host: Send + Sync {
     /// Replaces the document with the file at `path`.
     fn open(&self, path: &Path) -> Result<(Vec<Issue>, Vec<Event>)>;
     fn save_as(&self, path: &Path) -> Result<Vec<Event>>;
+    /// The paths [`ObjectModel::resolve`] gives `name` in the current tree: the CLI's way to
+    /// a node a person names by label. Here, not a method of `Pom<M>`, because the CLI holds
+    /// only a `&dyn Host` and `M` is gone by then. Empty by default.
+    fn resolve(&self, _name: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 type StoreFn = Box<dyn Fn() -> Box<dyn Store> + Send + Sync>;
@@ -332,6 +338,13 @@ fn status<M: ObjectModel>(inner: &Inner<M>) -> Status {
 }
 
 impl<M: ObjectModel> Host for Pom<M> {
+    fn resolve(&self, name: &str) -> Vec<String> {
+        M::resolve(self.lock().doc.tree(), name)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
     fn extension(&self) -> &'static str {
         M::EXTENSION
     }

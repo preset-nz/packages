@@ -45,6 +45,16 @@ pub trait ObjectModel: Sized + 'static {
     /// with `None` for a full rebuild. Nothing made here goes back into the tree.
     fn project(_tree: &Tree, _into: &mut Self::Projection, _changes: Option<&Changeset>) {}
 
+    /// Which nodes a name means, for the command line only (`--set "Growth/JPEG Corrupt/progress=3"`).
+    /// An app whose people see labels rather than path segments returns the nodes `name`
+    /// stands for; `name` is the whole node part as typed, so it may contain `/`. Empty is
+    /// no match, more than one is ambiguous and the CLI refuses it listing the matches.
+    /// Nothing outside the CLI calls this; the default matches nothing, so a model that
+    /// addresses nodes by path needs no resolver.
+    fn resolve(_tree: &Tree, _name: &str) -> Vec<Path> {
+        Vec::new()
+    }
+
     /// What of the projection the webview sees, as JSON; `None` when it sees none. A host
     /// puts it in the [`View`](crate::View) and in an [`Update`](crate::Update) whenever it
     /// changes, so the webview reads a derived value in step with the rows it came from

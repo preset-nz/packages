@@ -28,7 +28,7 @@ fn main() -> ExitCode {
             rhizome_pom::cli::run::<atlas::Atlas>("pom-cli atlas", args, stdin, stdout, stderr)
         }
         _ => {
-            eprintln!("usage: pom-cli <synth|atlas> <new|run|apply|commands|read> …");
+            eprintln!("usage: pom-cli <synth|atlas> <new|run|apply|commands|set|read> …");
             2
         }
     };

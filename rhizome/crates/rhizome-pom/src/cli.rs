@@ -7,6 +7,7 @@
 //! <app> apply <file> <script.jsonl | -> [--keep-going]
 //! <app> commands <file> [payload-json] [--json]
 //! <app> read  <file> [path]
+//! <app> set   <file> <path>/<key>=<value>…
 //! ```
 //!
 //! **Commands only** (decision 46). The harness drives the document through [`Host`], so a
@@ -32,6 +33,27 @@
 //! and what succeeded is saved. It still exits 1 if any line was refused, so a caller
 //! notices, even though the file did change.
 //!
+//! # `set` and the `--set` grammar
+//!
+//! `<node>/<key>=<value>`. The text is split at the first `=`; in what is left of it, the
+//! last `/` divides the node from the value's key (a key may hold dots: `osc.pitch`), so a
+//! value may hold `/` and `=` freely. A node part that starts with `/` is a rhizome path
+//! (`/campaigns/west/north/map.size=[1920,1080]`). Any other node part is a name, which the
+//! app's [`ObjectModel::resolve`] turns into nodes: none is refused with `no node named …;
+//! use a path like /…` (the default, for a model without a resolver), more than one with the
+//! matches listed. A name is the whole node part, so it may hold `/`.
+//!
+//! The value is read against the key's schema in the document: a float or int from decimal
+//! text, a bool from `true` or `false`, text and a choice as written, and every structured
+//! kind (`vec2`, `vec3`, `colour`, `floats`, `shaped`) as JSON. An unknown path or key and a
+//! value that doesn't fit are refused with the node, the key and why; whether it is in range
+//! is the object model's call, and its refusal is reported as it comes.
+//!
+//! All the assignments of one invocation run as one `values.set`: one edit, one undo step.
+//! Any bad one refuses them all, before anything runs, and the file stays as it was.
+//! [`parse_sets`] and [`apply_sets`] are public so a verb that takes `--set` can run the same
+//! thing on an open document, in memory.
+//!
 //! # Output and exit codes
 //!
 //! Results go to stdout. Refusals and warnings go to stderr, one per line, as
@@ -51,7 +73,9 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
 use serde_json::{Value as Json, json};
 
-use crate::{Error, Host, ObjectModel, Pom};
+use rhizome_core::{Schema, Value, ValueKind, ValueSchema};
+
+use crate::{Error, Host, ObjectModel, Pom, View};
 
 /// The exit codes.
 const REFUSED: u8 = 1;
@@ -97,6 +121,13 @@ enum Verb {
         payload: Option<String>,
         #[arg(long)]
         json: bool,
+    },
+    /// Set values: `<path>/<key>=<value>`, all in one edit or none
+    Set {
+        file: String,
+        /// `/node/path/key=value`, or `Name/key=value` where the app resolves names
+        #[arg(required = true)]
+        assignments: Vec<String>,
     },
     /// Print the document as JSON
     Read {
@@ -247,6 +278,27 @@ fn dispatch(host: &dyn Host, verb: Verb, io: &mut Io) -> u8 {
                     );
                 }
             }
+            0
+        }
+        Verb::Set { file, assignments } => {
+            let sets = match parse_sets(&assignments) {
+                Ok(s) => s,
+                Err(m) => return say(io, USAGE, &m),
+            };
+            if let Err(code) = open(host, &file, io) {
+                return code;
+            }
+            if let Err(refusals) = apply_sets(host, &sets) {
+                for r in &refusals {
+                    let _ = writeln!(io.stderr, "{r}");
+                }
+                let _ = writeln!(io.stderr, "nothing saved: {file} is unchanged");
+                return REFUSED;
+            }
+            if let Err(code) = save(host, &file, io) {
+                return code;
+            }
+            let _ = writeln!(io.stdout, "set {} value(s) in {file}", sets.len());
             0
         }
         Verb::Read { file, path } => {
@@ -405,4 +457,162 @@ fn apply(host: &dyn Host, file: &str, script: &str, keep_going: bool, io: &mut I
         return REFUSED;
     }
     0
+}
+
+/// One `--set`, read from its text and not yet looked up: the node part as typed (a path or
+/// a name), the value's key and the value's text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Set {
+    pub node: String,
+    pub key: String,
+    pub value: String,
+}
+
+impl std::str::FromStr for Set {
+    type Err = String;
+
+    /// `<node>/<key>=<value>`; see the module doc.
+    fn from_str(text: &str) -> Result<Set, String> {
+        let bad = |why: &str| format!("{text}: {why}; write <path>/<key>=<value>");
+        let (left, value) = text.split_once('=').ok_or_else(|| bad("no `=`"))?;
+        let (node, key) = left
+            .rsplit_once('/')
+            .ok_or_else(|| bad("no `/` before the key"))?;
+        if key.is_empty() {
+            return Err(bad("no key after the last `/`"));
+        }
+        // `/key=1` is the root's value
+        let node = if node.is_empty() { "/" } else { node };
+        Ok(Set {
+            node: node.to_string(),
+            key: key.to_string(),
+            value: value.to_string(),
+        })
+    }
+}
+
+/// Reads every assignment, or says which one is malformed (a usage error, not a refusal).
+pub fn parse_sets<S: AsRef<str>>(args: &[S]) -> Result<Vec<Set>, String> {
+    args.iter().map(|a| a.as_ref().parse()).collect()
+}
+
+/// The value as JSON, read against its kind. `Err` is why not.
+fn read_value(spec: &ValueSchema, text: &str) -> Result<Json, String> {
+    let json = match spec.kind {
+        ValueKind::Bool => match text {
+            "true" => Json::Bool(true),
+            "false" => Json::Bool(false),
+            _ => return Err(format!("`{text}` isn't a bool; write true or false")),
+        },
+        ValueKind::Int => text
+            .trim()
+            .parse::<i64>()
+            .map(Json::from)
+            .map_err(|_| format!("`{text}` isn't a whole number"))?,
+        ValueKind::Float => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|f| f.is_finite())
+            .and_then(serde_json::Number::from_f64)
+            .map(Json::Number)
+            .ok_or_else(|| format!("`{text}` isn't a number"))?,
+        ValueKind::Text => Json::String(text.to_string()),
+        ValueKind::Choice => {
+            if !spec.choices.is_empty() && !spec.choices.iter().any(|c| c == text) {
+                return Err(format!("`{text}` isn't one of {}", spec.choices.join(", ")));
+            }
+            Json::String(text.to_string())
+        }
+        ValueKind::Vec2 | ValueKind::Vec3 | ValueKind::Colour | ValueKind::Floats => {
+            let shape = match spec.kind {
+                ValueKind::Vec2 => "JSON like [1920, 1080]".to_string(),
+                ValueKind::Vec3 => "JSON like [1, 2, 3]".to_string(),
+                ValueKind::Colour => "JSON like [r, g, b, a], each 0 to 1".to_string(),
+                _ => "a JSON list of numbers".to_string(),
+            };
+            let j: Json =
+                serde_json::from_str(text).map_err(|_| format!("`{text}` isn't {shape}"))?;
+            if Value::from_json(spec.kind, &j).is_none() {
+                return Err(format!("`{text}` isn't {shape}"));
+            }
+            j
+        }
+        ValueKind::Shaped => {
+            serde_json::from_str(text).map_err(|e| format!("`{text}` isn't JSON: {e}"))?
+        }
+    };
+    Ok(json)
+}
+
+/// The node a set means: a path, or a name through the app's resolver.
+fn locate(host: &dyn Host, view: &View, node: &str) -> Result<String, String> {
+    if node.starts_with('/') {
+        let known = node == "/" || view.rows.iter().any(|r| r.path.as_str() == node);
+        return if known {
+            Ok(node.to_string())
+        } else {
+            Err(format!("no node at {node}"))
+        };
+    }
+    match host.resolve(node).as_slice() {
+        [] => Err(format!("no node named {node}; use a path like /…")),
+        [one] => Ok(one.clone()),
+        many => Err(format!(
+            "{node} is ambiguous; it could be {}",
+            many.join(", ")
+        )),
+    }
+}
+
+/// The schema's values of the node at `path`, with its type's name.
+fn values_of<'a>(
+    schema: &'a Schema,
+    view: &'a View,
+    path: &str,
+) -> Option<(&'a str, &'a [ValueSchema])> {
+    let row = view.rows.iter().find(|r| r.path.as_str() == path)?;
+    let ty = schema.types.iter().find(|t| t.name == row.type_name)?;
+    Some((&ty.name, &ty.values))
+}
+
+/// Runs the sets as one `values.set` on the open document: one edit, all or nothing. Every
+/// set is looked up and read first; if any is bad nothing runs and `Err` lists each
+/// refusal, one line each, as `<node>/<key>: why`. A refusal from `values.set` itself (a
+/// value out of range, say) comes back the same way and leaves the document unchanged. An
+/// empty list does nothing.
+pub fn apply_sets(host: &dyn Host, sets: &[Set]) -> Result<(), Vec<String>> {
+    if sets.is_empty() {
+        return Ok(());
+    }
+    let view = host.view();
+    let mut changes = Vec::new();
+    let mut refusals = Vec::new();
+    for set in sets {
+        let fail = |why: String| format!("{}/{}: {why}", set.node.trim_end_matches('/'), set.key);
+        let outcome = locate(host, &view, &set.node).and_then(|at| {
+            let (ty, values) =
+                values_of(&view.schema, &view, &at).ok_or_else(|| format!("{at} has no values"))?;
+            let spec = values.iter().find(|v| v.key == set.key).ok_or_else(|| {
+                let keys: Vec<&str> = values.iter().map(|v| v.key.as_str()).collect();
+                format!(
+                    "{at} ({ty}) has no value `{}`; it has {}",
+                    set.key,
+                    keys.join(", ")
+                )
+            })?;
+            let value = read_value(spec, &set.value)?;
+            Ok(json!({"at": at, "key": set.key, "value": value}))
+        });
+        match outcome {
+            Ok(change) => changes.push(change),
+            Err(why) => refusals.push(fail(why)),
+        }
+    }
+    if !refusals.is_empty() {
+        return Err(refusals);
+    }
+    host.run("values.set", &json!({"changes": changes}), None)
+        .map(|_| ())
+        .map_err(|e| vec![format!("values.set: {e}")])
 }
