@@ -2752,6 +2752,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rhizome-cli"
+version = "0.1.8"
+dependencies = [
+ "clap",
+ "rhizome-core",
+ "serde_json",
+]
+
+[[package]]
 name = "rhizome-core"
 version = "0.1.8"
 dependencies = [

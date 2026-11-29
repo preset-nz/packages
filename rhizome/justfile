@@ -13,9 +13,9 @@ check: check-rust check-ts
 # Rust: format, lint, every suite.
 [group('quality')]
 check-rust:
-    cargo fmt -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri --check
-    cargo clippy -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri --all-targets --all-features -- -D warnings
-    cargo test -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri --all-features
+    cargo fmt -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri -p rhizome-cli --check
+    cargo clippy -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri -p rhizome-cli --all-targets --all-features -- -D warnings
+    cargo test -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri -p rhizome-cli --all-features
 
 # TypeScript (src-ts/): typecheck, Biome (lint and format check), vitest. The tests read the
 # Rust goldens, so a wire shape that moved fails here.
@@ -28,7 +28,7 @@ check-ts:
 # Run the tests
 [group('quality')]
 test *args:
-    cargo test -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri --all-features {{args}}
+    cargo test -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri -p rhizome-cli --all-features {{args}}
 
 # Run the acid test
 [group('quality')]
@@ -67,4 +67,4 @@ bless:
 [group('dev')]
 fmt:
     ./node_modules/.bin/biome check --write .
-    cargo fmt -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri
+    cargo fmt -p rhizome-core -p rhizome-pom -p rhizome-pom-tauri -p rhizome-cli

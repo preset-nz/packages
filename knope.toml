@@ -75,13 +75,16 @@ versioned_files = [
     "rhizome/crates/rhizome-core/Cargo.toml",
     "rhizome/crates/rhizome-pom/Cargo.toml",
     "rhizome/crates/rhizome-pom-tauri/Cargo.toml",
+    "rhizome/crates/rhizome-cli/Cargo.toml",
     "rhizome/package.json",
     { path = "rhizome/crates/rhizome-pom/Cargo.toml", dependency = "rhizome-core" },
     { path = "rhizome/crates/rhizome-pom-tauri/Cargo.toml", dependency = "rhizome-core" },
     { path = "rhizome/crates/rhizome-pom-tauri/Cargo.toml", dependency = "rhizome-pom" },
+    { path = "rhizome/crates/rhizome-cli/Cargo.toml", dependency = "rhizome-core" },
     { path = "Cargo.lock", dependency = "rhizome-core" },
     { path = "Cargo.lock", dependency = "rhizome-pom" },
     { path = "Cargo.lock", dependency = "rhizome-pom-tauri" },
+    { path = "Cargo.lock", dependency = "rhizome-cli" },
     { path = "ux-kit/playground/src-tauri/Cargo.lock", dependency = "rhizome-core" },
 ]
 changelog = "rhizome/CHANGELOG.md"

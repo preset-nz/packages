@@ -11,6 +11,7 @@ members = [
     "modifiers/wasm-check",
     "preferences",
     "preset-docs",
+    "rhizome/crates/rhizome-cli",
     "rhizome/crates/rhizome-core",
     "rhizome/crates/rhizome-pom",
     "rhizome/crates/rhizome-pom-tauri",
