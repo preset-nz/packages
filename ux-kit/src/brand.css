@@ -1,0 +1,24 @@
+/* @preset.nz/ux-kit brand layer, first slice: the studio's colours and two faces as tokens.
+   Import it only where an app speaks for the studio (the launch splash); everyday tool chrome
+   stays on index.css. Values are read from the studio site's src/styles/global.css (:root),
+   the source of truth. Texture and the rest of the layer are still open (epic 07). */
+@import "@fontsource/anton/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+
+:root {
+    --brand-ink: #111010;
+    --brand-paper: #f2ede6;
+    --brand-silver: #6a655f;
+
+    /* Process inks: accent channels only, never a page background. */
+    --brand-cyan: #00aeef;
+    --brand-magenta: #ec008c;
+    --brand-yellow: #fff200;
+
+    /* Misregistration ghosts: the same inks at printing-plate opacity. */
+    --brand-ghost-cyan: rgba(0, 174, 239, 0.34);
+    --brand-ghost-magenta: rgba(236, 0, 140, 0.3);
+
+    --brand-display: "Anton", Impact, sans-serif;
+    --brand-meta: "IBM Plex Mono", monospace;
+}
