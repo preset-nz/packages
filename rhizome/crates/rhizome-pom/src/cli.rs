@@ -59,7 +59,8 @@
 //!
 //! # App verbs
 //!
-//! An app adds verbs next to these with [`main_with`] (or [`run_with`] in a test): a
+//! An app adds verbs next to these, and supplies the context its documents open with, through
+//! [`main_with`] (or [`run_with`] in a test): a
 //! `clap::Subcommand` enum `A` and a handler `FnOnce(&Pom<M>, A, &mut Io) -> Result<(), u8>`
 //! (`Ok` is exit 0, `Err` the code). The first real one is `<app> render <file> --set …
 //! -o out`. The verb's variant flattens [`Doc`] (the `<file>` and the repeatable `--set`),
@@ -120,6 +121,7 @@ use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::error::ErrorKind;
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
@@ -228,24 +230,27 @@ pub fn main<M: ObjectModel>(app: &str) -> ExitCode
 where
     M::Context: Default,
 {
-    main_with::<M, NoVerb>(app, |_, verb, _| match verb {})
+    main_with::<M, NoVerb>(
+        app,
+        || Ok(M::Context::default()),
+        |_, verb, _| match verb {},
+    )
 }
 
 /// The entry for an app that adds verbs of its own beside the harness's: see
 /// [the module doc](self#app-verbs).
 pub fn main_with<M: ObjectModel, A: Subcommand>(
     app: &str,
+    context: impl FnOnce() -> Result<M::Context, String>,
     handler: impl FnOnce(&Pom<M>, A, &mut Io) -> Result<(), u8>,
-) -> ExitCode
-where
-    M::Context: Default,
-{
+) -> ExitCode {
     ExitCode::from(run_with::<M, A>(
         app,
         std::env::args_os(),
         &mut std::io::stdin().lock(),
         &mut std::io::stdout().lock(),
         &mut std::io::stderr().lock(),
+        context,
         handler,
     ))
 }
@@ -262,11 +267,26 @@ pub fn run<M: ObjectModel>(
 where
     M::Context: Default,
 {
-    run_with::<M, NoVerb>(app, args, stdin, stdout, stderr, |_, verb, _| match verb {})
+    run_with::<M, NoVerb>(
+        app,
+        args,
+        stdin,
+        stdout,
+        stderr,
+        || Ok(M::Context::default()),
+        |_, verb, _| match verb {},
+    )
 }
 
 /// [`run`] with the app's verbs `A` and the `handler` that runs one. The handler is called
 /// only for an app verb, after clap has parsed it; `Ok` is exit 0 and `Err(code)` the code.
+///
+/// `context` builds the [`ObjectModel::Context`] every document is opened with (decision 52),
+/// for a model whose kinds depend on one: Oblique's come from its sidecar. It is called at
+/// most once, and only when a verb needs a document, after the command line parsed: `--help`
+/// and a usage error never call it, so an expensive context costs nothing there. `Err` is
+/// the reason, printed to stderr with exit 2. A model that wants `Default` writes
+/// `|| Ok(Default::default())`, or uses [`run`].
 ///
 /// # Panics
 ///
@@ -278,11 +298,9 @@ pub fn run_with<M: ObjectModel, A: Subcommand>(
     stdin: &mut dyn BufRead,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
+    context: impl FnOnce() -> Result<M::Context, String>,
     handler: impl FnOnce(&Pom<M>, A, &mut Io) -> Result<(), u8>,
-) -> u8
-where
-    M::Context: Default,
-{
+) -> u8 {
     let describe = |c: &clap::Command| {
         let about = c.get_about().map(|a| a.to_string()).unwrap_or_default();
         (
@@ -339,7 +357,14 @@ where
             return if help { 0 } else { USAGE };
         }
     };
-    let pom = match Pom::<M>::files() {
+    let cx = match context() {
+        Ok(cx) => cx,
+        Err(e) => {
+            let _ = writeln!(stderr, "{e}");
+            return USAGE;
+        }
+    };
+    let pom = match Pom::<M>::files_in(Arc::new(cx)) {
         Ok(p) => p,
         Err(e) => {
             let _ = writeln!(stderr, "{e}");

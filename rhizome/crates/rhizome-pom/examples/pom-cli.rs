@@ -59,6 +59,7 @@ fn main() -> ExitCode {
             stdin,
             stdout,
             stderr,
+            || Ok(()),
             extra,
         ),
         _ => {
