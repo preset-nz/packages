@@ -6,6 +6,8 @@
 pre-commit:
   parallel: true
   commands:
+    arborist-guard:
+      run: if command -v arborist >/dev/null; then arborist guard; fi
     biome-app-kit:
       root: "app-kit/"
       glob: "*.{ts,tsx,json}"
