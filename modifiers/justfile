@@ -40,6 +40,6 @@ fmt:
 # Regenerate fixtures/ from Oblique's kernel (its venv). Review the diff: a moved
 # byte is a behaviour change, and the crate has to follow it on purpose.
 [group('quality')]
-fixtures oblique="~/rhizomatic-preset/initiatives/oblique":
+fixtures oblique="~/rhizomatic-preset/worktrees/oblique/main":
     {{ oblique }}/sidecar/.venv/bin/python -I scripts/gen_fixtures.py {{ oblique }}/sidecar
     UPDATE_MARKS=1 cargo test -p preset-modifiers --release --test fixtures
