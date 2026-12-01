@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "aa7b0b8b2ca3f6698a45fc6663990ef69d8ac6d6e725f61e3946ecd54cbfa33b"
+sha256 = "1aa883e1baa5dfc709b6238ab9dca6724bc726d96fa60c601a2c594d5347efc7"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -43,28 +43,28 @@ sha256 = "306259718978cc7d2e2a2a82a7f3ecc0c0e4e58c09cc5ad9fea57089e5efacdc"
 
 [[inputs]]
 path = "preset-docs/Cargo.toml"
-sha256 = "b362ab21fa903ad17b5e090ad576e30eb41640f683374a826237f7f82aa65a39"
+sha256 = "89f4f943828523d313253472d1e1608eaaeea5d8821e63bbf68deea1f15c75a0"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-cli/Cargo.toml"
-sha256 = "8aaad66a5962925375c1a75a792036d12befc04b2f15d74ed2e3fb38aefe2707"
+sha256 = "a0bfea58508f383ae812a220bfef8047a3ca966131a28b5908688567ef857fbc"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-core/Cargo.toml"
-sha256 = "9c367c337472493829fc55a05f7e54a6fcd746dff6c5e0535d4cb9fd45da20cb"
+sha256 = "266b7cfbfc3ed9d80e081e200ecdd4b545a42aea739861f22eb7b655a064ae83"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-pom/Cargo.toml"
-sha256 = "e653ec5dbbee9be4e1d319f87155662d649939720b35a05332f617517781612e"
+sha256 = "cac60115efb3e22f2f39d8b6c929a292aab98464cd830ff7b4d51758c2093775"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-pom-tauri/Cargo.toml"
-sha256 = "d22639c154aa2a5bc6ab4244a173edc502b5e6588e527c21db902347e86ec83e"
+sha256 = "2695a47afdc8eaed75cf10fab17237eec5d109aeff4d259c2a8a0e60a29a3e5f"
 
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.lock"
 ecosystem = "cargo"
-sha256 = "4be74de3018df039ac34b32d46cf4a708b504ec46783eda27cc8b733c0ef274a"
+sha256 = "8dba09b998ede9a440e73a24bc24d763b93424cd74a4c17e18dc9022e4c89a8a"
 
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.toml"
@@ -2329,7 +2329,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "rhizome-core"
-version = "0.1.8"
+version = "0.2.0"
 source = "path"
 declared = "MIT"
 scope = "shipped"

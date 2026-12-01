@@ -2768,7 +2768,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-cli"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "clap",
  "crc32fast",
@@ -2780,7 +2780,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-core"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2790,7 +2790,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-pom"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "clap",
  "crc32fast",
@@ -2803,7 +2803,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-pom-tauri"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "rhizome-core",
  "rhizome-pom",
