@@ -81,6 +81,7 @@ versioned_files = [
     { path = "rhizome/crates/rhizome-pom-tauri/Cargo.toml", dependency = "rhizome-core" },
     { path = "rhizome/crates/rhizome-pom-tauri/Cargo.toml", dependency = "rhizome-pom" },
     { path = "rhizome/crates/rhizome-cli/Cargo.toml", dependency = "rhizome-core" },
+    { path = "preset-docs/Cargo.toml", dependency = "rhizome-core" },
     { path = "Cargo.lock", dependency = "rhizome-core" },
     { path = "Cargo.lock", dependency = "rhizome-pom" },
     { path = "Cargo.lock", dependency = "rhizome-pom-tauri" },

@@ -1,6 +1,6 @@
 [package]
 name = "rhizome-cli"
-version = "0.1.8"
+version = "0.2.0"
 description = "The generic rhizome command line: read, diff, validate and format any rhizome file without the app that wrote it."
 edition = "2024"
 license = "MIT"
@@ -15,7 +15,7 @@ name = "rhizome"
 path = "src/main.rs"
 
 [dependencies]
-rhizome-core = { path = "../rhizome-core", version = "0.1.8" }
+rhizome-core = { path = "../rhizome-core", version = "0.2.0" }
 serde = { version = "1", features = ["derive"] }
 clap = { version = "4", features = ["derive", "string"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
