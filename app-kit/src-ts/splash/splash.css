@@ -155,16 +155,6 @@ footer {
   width: 1px;
 }
 
-.label {
-  position: absolute;
-  right: 26px;
-  top: 58px;
-  font: 9px var(--brand-meta);
-  letter-spacing: 0.15em;
-  color: #5d5954;
-  text-transform: uppercase;
-}
-
 /* Picture background: the image multiplied onto the paper, fading out to the left and the
    bottom so the name and the footer stay clear. */
 .picture {
