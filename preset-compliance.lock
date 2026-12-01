@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "1aa883e1baa5dfc709b6238ab9dca6724bc726d96fa60c601a2c594d5347efc7"
+sha256 = "d5a42fbafa81b2703c8d306fcdfd36513b01001aa062987853962ef21063738e"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -43,7 +43,7 @@ sha256 = "306259718978cc7d2e2a2a82a7f3ecc0c0e4e58c09cc5ad9fea57089e5efacdc"
 
 [[inputs]]
 path = "preset-docs/Cargo.toml"
-sha256 = "89f4f943828523d313253472d1e1608eaaeea5d8821e63bbf68deea1f15c75a0"
+sha256 = "ef343caa9b67953e8aa54415f2b154e29a030e23751a38b65fc3115d8825aec2"
 
 [[inputs]]
 path = "rhizome/crates/rhizome-cli/Cargo.toml"
