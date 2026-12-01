@@ -25,7 +25,7 @@ preset_docs::write(Path::new("docs/nodes"), &catalogue, "Shard")?;
 let findings = preset_docs::check(Path::new("docs/nodes"), &catalogue, "Shard")?;
 ```
 
-An app on [rhizome](https://github.com/preset-nz/packages/tree/main/rhizome) turns on the `rhizome` feature and hands over its schema. Any other app builds a `Catalogue`, or writes it as JSON for the command line:
+An app on [rhizome](https://github.com/preset-nz/packages/tree/main/rhizome) turns on the `rhizome` feature and hands over its schema. The feature takes rhizome-core 0.2; an app on rhizome 0.1 stays on preset-docs 0.1. Any other app builds a `Catalogue`, or writes it as JSON for the command line:
 
 ```sh
 preset-docs catalogue.json docs/nodes --app Oblique          # write
