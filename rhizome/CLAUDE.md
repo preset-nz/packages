@@ -16,4 +16,4 @@ The shared node API and POM. Three crates and one npm package (`@preset.nz/pom`,
   - the Tauri transport (`crates/rhizome-pom-tauri/tests/ipc.rs`): real IPC and events over Tauri's mock runtime;
 - **`just bless`** rewrites goldens and transcripts (POM's wire goldens included). Read every changed line before committing; blessing whatever the code prints proves nothing.
 - Use Georg's vocabulary: rhizome, node API, object model, category, group, smart group, loaded, calculated, kind. Don't rename to industry terms; "scene" is dropped.
-- Whether a mechanism moves into rhizome is decided per case (decision 30, [family-alignment rule 6](../../guidance/design/family-alignment.md#rules)). Test fixtures are made-up object models, not copies of an app's.
+- Whether a mechanism moves into rhizome is decided per case (decision 30, [family-alignment rule 6](../../../../guidance/design/family-alignment.md#rules)). Test fixtures are made-up object models, not copies of an app's.
