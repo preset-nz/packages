@@ -25,14 +25,14 @@
     "react": "^19"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
+    "@biomejs/biome": "^2.6.9",
     "@preset.nz/ux-kit": "workspace:^",
-    "@tauri-apps/api": "^2.11.1",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "lefthook": "^2.1.17",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
+    "@tauri-apps/api": "^2.13.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "lefthook": "^2.2.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "~7.0.2"
   },
   "peerDependenciesMeta": {

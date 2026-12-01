@@ -70,7 +70,7 @@ impl IdSource {
 
     pub(crate) fn next(&mut self) -> NodeId {
         match self {
-            IdSource::Ulid => NodeId(ulid::Ulid::new().0),
+            IdSource::Ulid => NodeId(ulid::Ulid::generate().0),
             IdSource::Sequential { next } => {
                 let id = *next;
                 *next += 1;

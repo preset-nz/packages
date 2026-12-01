@@ -26,11 +26,11 @@
     "react": "^19"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
+    "@biomejs/biome": "^2.6.9",
     "@preset.nz/facets": "workspace:^",
-    "@tauri-apps/api": "^2.11.1",
-    "@types/react": "^19",
-    "lefthook": "^2.1.17",
+    "@tauri-apps/api": "^2.13.0",
+    "@types/react": "^19.3.3",
+    "lefthook": "^2.2.4",
     "typescript": "^7.0.2"
   }
 }
