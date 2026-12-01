@@ -1,7 +1,7 @@
 # Writes fixtures/ for preset-modifiers' hatch module from Oblique's kernel.
 #
-#   ~/rhizomatic-preset/initiatives/oblique/sidecar/.venv/bin/python -I \
-#       scripts/gen_fixtures.py ~/rhizomatic-preset/initiatives/oblique/sidecar
+#   ~/rhizomatic-preset/worktrees/oblique/main/sidecar/.venv/bin/python -I \
+#       scripts/gen_fixtures.py ~/rhizomatic-preset/worktrees/oblique/main/sidecar
 #
 # Every config runs through Oblique's native kernel AND its NumPy reference,
 # and the two must agree to the byte (the oracle is the anchor, so a stale
