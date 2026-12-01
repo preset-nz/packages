@@ -14,7 +14,8 @@
   "exports": {
     ".": "./src-ts/index.ts",
     "./core": "./src-ts/core.ts",
-    "./models": "./src-ts/models/index.ts"
+    "./models": "./src-ts/models/index.ts",
+    "./splash": "./src-ts/splash/page.ts"
   },
   "files": [
     "src-ts"
@@ -33,7 +34,8 @@
     "lefthook": "^2.2.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "~7.0.2"
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "peerDependenciesMeta": {
     "@preset.nz/ux-kit": {

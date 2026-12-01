@@ -31,6 +31,7 @@ export {
   type MultiSelection,
   type Selection,
 } from "./selection"
+export { splashReady } from "./splash/ready"
 export { createStore, type Store, useStore } from "./store"
 export { blurField, isTextField, useTextFocus, useTextUndo } from "./text"
 export { useMenuSync } from "./useMenuSync"

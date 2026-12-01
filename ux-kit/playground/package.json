@@ -10,8 +10,6 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource/anton": "^5.3.0",
-    "@fontsource/ibm-plex-mono": "^5.3.0",
     "@preset.nz/app-kit": "link:../../app-kit",
     "@preset.nz/facets": "link:../../facets",
     "@preset.nz/math": "link:../../math",
