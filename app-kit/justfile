@@ -26,11 +26,12 @@ check-rust:
     cargo clippy --all-targets --features models -- -D warnings
     cargo test --features models
 
-# TypeScript: typecheck, Biome (lint and format check).
+# TypeScript: typecheck, Biome (lint and format check), vitest.
 [group('quality')]
 check-ts:
     ./node_modules/.bin/tsc --noEmit
     ./node_modules/.bin/biome check .
+    ./node_modules/.bin/vitest run
 
 [group('quality')]
 check: check-rust check-ts

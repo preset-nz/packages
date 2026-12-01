@@ -110,6 +110,36 @@ pnpm add @preset.nz/app-kit
 
 In Vite, add `@preset.nz/app-kit` (with `react`, `react-dom`, `@tauri-apps/api`, `@preset.nz/ux-kit`) to `resolve.dedupe`; a second copy of React fails only in the window. app-kit ships no Tailwind classes, so it needs no `@source` line.
 
+## Splash: the page
+
+The launch splash's page is served by the app's own Vite, from `@preset.nz/app-kit/splash`; it imports ux-kit's `brand.css` (colours and the Anton and IBM Plex Mono faces), so an app that shows a splash needs `@preset.nz/ux-kit` and `@tauri-apps/api`. Rust opens `splash.html?name=…&version=…&seed=…` hidden and shows it once the page calls `app_kit_splash_painted`.
+
+```html
+<!-- splash.html, beside index.html -->
+<body></body>
+<script type="module" src="/src/splash.ts"></script>
+```
+
+```ts
+// src/splash.ts
+import { splashPage } from "@preset.nz/app-kit/splash"
+import icon from "../src-tauri/icons/128x128@2x.png"
+
+splashPage({ icon, ink: "#6ca1a1", tint: "#a2e2e3" }) // the register: crop marks, colour bars, a strip of the app's ink
+// or, for an app with a picture: import picture from "./splash-picture.jpg"; splashPage({ icon, picture })
+```
+
+```ts
+// vite.config.ts
+build: { rollupOptions: { input: { main: "index.html", splash: "splash.html" } } }
+```
+
+- **`splashPage({ icon, ink, tint })`**: the register background. `ink` is the app's ink (the swatch and its four steps), `tint` a lighter step for the swatch's halftone dots.
+- **`splashPage({ icon, picture })`**: the picture background, the image multiplied onto the paper and faded towards the name.
+- **Misprint**: one launch in three prints the name out of register in cyan and magenta, drawn from the `seed` in the query, so a launch can be replayed.
+- **Status**: Rust writes the line under the name by calling `window.__appKitSplashStatus(text)`; empty clears it.
+- **`splashReady()`** (from the package root or `/core`): call it once the main window has drawn what it needs. It sends `app_kit_splash_ready` once, and a failed invoke (outside Tauri, in the Settings window, in a test) is swallowed.
+
 ## Development
 
-`just check` runs `cargo fmt --check`, clippy, `cargo test`, `tsc` and Biome. MIT.
+`just check` runs `cargo fmt --check`, clippy, `cargo test`, `tsc`, Biome and vitest. MIT.

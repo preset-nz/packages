@@ -1,0 +1,185 @@
+/* The launch splash. Colours and faces come from ux-kit's brand layer. */
+@import "@preset.nz/ux-kit/brand.css";
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  /* The window is transparent so the card can have rounded corners. */
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.splash {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  height: 100%;
+  border-radius: 12px;
+  background: var(--brand-paper);
+  color: var(--brand-ink);
+  padding: 32px 36px 22px;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 6px;
+  /* Lets the person drag the splash out of the way. */
+  -webkit-app-region: drag;
+}
+
+.splash > * {
+  position: relative;
+  z-index: 2;
+}
+
+.splash > .bg {
+  position: absolute;
+  z-index: auto;
+  inset: 0;
+}
+
+.icon {
+  width: 72px;
+  height: 72px;
+}
+
+.name {
+  position: relative;
+  /* Its own stacking context, so the ghosts sit behind the ink but above the paper. */
+  isolation: isolate;
+  margin: 0;
+  align-self: end;
+  font-family: var(--brand-display);
+  font-weight: 400;
+  font-size: 52px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+/* Misregistration on some launches: the name printed again in cyan and magenta, a hair off.
+   page.ts sets the class and the offsets from the launch's seed. */
+.name.misprint::before,
+.name.misprint::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.name.misprint::before {
+  color: var(--brand-ghost-cyan);
+  transform: translate(var(--cyan-x), var(--cyan-y));
+}
+.name.misprint::after {
+  color: var(--brand-ghost-magenta);
+  transform: translate(var(--magenta-x), var(--magenta-y));
+}
+
+.status {
+  margin: 0;
+  min-height: 1.4em;
+  font-family: var(--brand-meta);
+  font-size: 12px;
+  color: var(--brand-silver);
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--brand-meta);
+  font-size: 11px;
+  color: var(--brand-silver);
+  border-top: 1px solid var(--brand-ink);
+  padding-top: 10px;
+}
+
+/* Register background: print marks in the corners and the right edge, and the process-ink
+   swatches, each a halftone dot over its colour, with a strip of the app's ink under them. */
+.cm {
+  position: absolute;
+  background: var(--brand-ink);
+}
+
+.swatch {
+  position: absolute;
+  top: 16px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.swatch::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background-image: radial-gradient(circle, currentColor 40%, transparent 40%);
+  background-size: 3px 3px;
+  opacity: 0.58;
+}
+
+.step {
+  position: absolute;
+  top: 42px;
+  width: 16px;
+  height: 10px;
+}
+
+.target {
+  position: absolute;
+  left: calc(100% - 36px);
+  top: 50%;
+  margin-top: -10px;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--brand-ink);
+  border-radius: 50%;
+}
+.target::before,
+.target::after {
+  content: "";
+  position: absolute;
+  background: var(--brand-ink);
+}
+.target::before {
+  left: -6px;
+  right: -6px;
+  top: 9px;
+  height: 1px;
+}
+.target::after {
+  top: -6px;
+  bottom: -6px;
+  left: 9px;
+  width: 1px;
+}
+
+.label {
+  position: absolute;
+  right: 26px;
+  top: 58px;
+  font: 9px var(--brand-meta);
+  letter-spacing: 0.15em;
+  color: #5d5954;
+  text-transform: uppercase;
+}
+
+/* Picture background: the image multiplied onto the paper, fading out to the left and the
+   bottom so the name and the footer stay clear. */
+.picture {
+  position: absolute;
+  right: -70px;
+  top: -50px;
+  width: 420px;
+  height: 420px;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.55;
+  mix-blend-mode: multiply;
+  -webkit-mask-image:
+    linear-gradient(to left, #000 30%, transparent 92%),
+    linear-gradient(to bottom, #000 60%, transparent 90%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
