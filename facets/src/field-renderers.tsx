@@ -81,7 +81,7 @@ export function FieldShell({
       <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
         <Label
           htmlFor={htmlFor}
-          className="truncate text-[11px] font-medium text-muted-foreground tracking-wide"
+          className="truncate text-[11px] leading-[inherit] font-medium text-muted-foreground tracking-wide"
         >
           {label}
         </Label>
@@ -97,7 +97,7 @@ export function FieldShell({
           htmlFor={htmlFor}
           title={label}
           className={
-            "block truncate text-[11px] font-medium text-muted-foreground tracking-wide" +
+            "block truncate text-[11px] leading-[inherit] font-medium text-muted-foreground tracking-wide" +
             (top ? " pt-2" : "")
           }
         >
@@ -112,7 +112,7 @@ export function FieldShell({
       {label && (
         <Label
           htmlFor={htmlFor}
-          className="text-[11px] font-medium text-muted-foreground tracking-wide"
+          className="text-[11px] leading-[inherit] font-medium text-muted-foreground tracking-wide"
         >
           {label}
         </Label>

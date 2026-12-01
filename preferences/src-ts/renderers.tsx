@@ -11,7 +11,7 @@ function Shell({ label, children }: { label?: string; children: React.ReactNode 
   return (
     <div className="flex flex-col gap-1">
       {label && (
-        <Label className="text-[11px] font-medium tracking-wide text-muted-foreground">
+        <Label className="text-[11px] leading-[inherit] font-medium tracking-wide text-muted-foreground">
           {label}
         </Label>
       )}

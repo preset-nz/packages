@@ -26,7 +26,7 @@ const Swatches: FieldRenderer<CustomFieldDef> = ({ field, value, disabled, onCha
   }
   return (
     <div className="flex flex-col gap-1">
-      <Label className="text-[11px] font-medium tracking-wide text-muted-foreground">
+      <Label className="text-[11px] leading-[inherit] font-medium tracking-wide text-muted-foreground">
         {field.label ?? field.id}
       </Label>
       <div className="flex gap-1">
@@ -65,7 +65,7 @@ const Rating: FieldRenderer<CustomFieldDef> = ({ field, value, disabled, onChang
   }
   return (
     <div className="flex flex-col gap-1">
-      <Label className="text-[11px] font-medium tracking-wide text-muted-foreground">
+      <Label className="text-[11px] leading-[inherit] font-medium tracking-wide text-muted-foreground">
         {field.label ?? field.id}
       </Label>
       <div className={cn("flex gap-0.5 text-base leading-none", disabled && "opacity-50")}>
@@ -131,7 +131,9 @@ export function registerCustomKinds(): void {
 function FieldLabel({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <Label className="text-[11px] font-medium tracking-wide text-muted-foreground">{label}</Label>
+      <Label className="text-[11px] leading-[inherit] font-medium tracking-wide text-muted-foreground">
+        {label}
+      </Label>
       {children}
     </div>
   )
