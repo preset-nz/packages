@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 (2026-12-01)
+
+### Fixes
+
+- field labels keep the line height they inherit
+
 ## 0.3.1 (2026-11-11)
 
 ### Fixes
