@@ -61,6 +61,7 @@ pub mod models;
 mod paths;
 mod recent;
 mod restore;
+pub mod splash;
 
 pub use command::{display_shortcut, shortcut, Command, CommandInfo, Kind, MenuName};
 pub use config::{AppSlots, FileSlots, MenuConfig};
@@ -82,6 +83,7 @@ pub use paths::{
 };
 pub use recent::{labels as recent_labels, Recents};
 pub use restore::{app_kit_document_note, window_state, NOTE_EVENT};
+pub use splash::{app_kit_splash_painted, app_kit_splash_ready};
 // At the root beside the other commands: `#[tauri::command]` exports its helper macros here, and
 // `generate_handler!` looks for them next to the path it is given.
 #[cfg(feature = "models")]

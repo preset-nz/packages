@@ -29,6 +29,8 @@ use tauri_plugin_window_state::StateFlags;
 pub fn window_state<R: Runtime>() -> TauriPlugin<R> {
     tauri_plugin_window_state::Builder::new()
         .with_state_flags(flags())
+        // The splash is app-kit's own window, centred each launch; its position isn't state.
+        .with_denylist(&["splash"])
         .build()
 }
 

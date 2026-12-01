@@ -71,6 +71,28 @@ tauri::Builder::default()
 - **Events**: `command` (id, to the main window), `text-undo` (to the focused window), `app-kit://history` (a `HistoryState`), `app-kit://document` (a `DocumentState`), `app-kit://note` (a string).
 - Commands are plain Tauri commands, not a plugin, so no capability entries are needed.
 
+## Splash
+
+Every launch opens on a small splash window; the main window shows when the app says it is ready, and not before the splash has been on screen for 2 s (counted from when it was shown). If ready never comes, the main window shows after 10 s. Not a plugin, so no capability entries.
+
+```rust
+tauri::Builder::default()
+    .plugin(preset_app_kit::window_state())
+    .setup(|app| {
+        preset_app_kit::splash::open(app.handle())?; // after the window-state plugin has placed the main window
+        // Optional, while something slow starts: preset_app_kit::splash::status(app.handle(), "Starting the image engine…");
+        Ok(())
+    })
+    .invoke_handler(tauri::generate_handler![
+        preset_app_kit::app_kit_splash_painted, // the splash page: "I have drawn, show me"
+        preset_app_kit::app_kit_splash_ready,   // the app: "the main window is ready"
+    ])
+```
+
+- **Config:** `"visible": false` on the main window in `tauri.conf.json`; the splash shows it. `window_state()` leaves the splash's own position out.
+- **`open`** manages its own state (no `.manage` line) and writes one block per launch to `splash.log` in the app's log folder. The page is the app's `splash.html` (`splash.html?name=…&version=…&seed=…`); the page's status handler is `window.__appKitSplashStatus`.
+- **Debug builds only:** `PRESET_SPLASH_SLOW_MS` (hold ready back, with "Starting…"), `PRESET_SPLASH_MIN_MS`, `PRESET_SPLASH_SEED`.
+
 ## TypeScript
 
 ```tsx
