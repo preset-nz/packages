@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rhizome_core::{IdSource, NodeType, Origin, Path, Tree};
+use rhizome_core::{Changeset, IdSource, NodeType, Origin, Path, Tree};
 use rhizome_pom::*;
 use serde_json::{Value as Json, json};
 
@@ -740,6 +740,7 @@ fn cli_extra(args: &[&str]) -> Out {
         &mut "".as_bytes(),
         &mut out,
         &mut err,
+        || Ok(()),
         extra,
     );
     Out {
@@ -834,6 +835,7 @@ fn an_app_verb_named_like_a_harness_verb_panics() {
         &mut "".as_bytes(),
         &mut Vec::new(),
         &mut Vec::new(),
+        || Ok(()),
         |_, _, _| Ok(()),
     );
 }
@@ -936,6 +938,7 @@ fn build_atlas(extra_args: &[&str]) -> (PathBuf, Out) {
         &mut "".as_bytes(),
         &mut out,
         &mut err,
+        || Ok(()),
         extra,
     );
     (
@@ -1114,4 +1117,229 @@ fn an_installed_atlas_plugin_gives_rhizome_the_descriptor_by_itself() {
     assert!(o.out.contains("opaque"), "{}", o.out);
     let o = rhizome(&plugins, &["validate", "--no-plugins", &f]);
     assert!(o.out.contains("descriptor  none"), "{}", o.out);
+}
+
+// ---- a context supplied by the app ----
+
+/// A model whose node kinds come only from its context, as an app's do from a runtime
+/// catalogue. With the default (empty) catalogue it has none, so every node is opaque.
+pub struct Plugged;
+
+#[derive(Default)]
+pub struct Catalogue(Vec<&'static str>);
+
+impl ObjectModel for Plugged {
+    const NAME: &'static str = "Plugged";
+    const EXTENSION: &'static str = "plugged";
+    type Projection = ();
+    type Context = Catalogue;
+
+    fn kinds(k: &mut Kinds, cx: &Catalogue) {
+        k.category("stack", Origin::Loaded);
+        for name in &cx.0 {
+            k.kind(NodeType::new(name).in_categories(&["stack"]).float(
+                "mod.amount",
+                0.0..=1.0,
+                0.5,
+            ));
+        }
+    }
+
+    fn project(_: &Tree, _: &mut (), _: Option<&Changeset>) {}
+}
+
+fn catalogue() -> Catalogue {
+    Catalogue(vec!["blur", "sharpen"])
+}
+
+/// The harness on `Plugged` with the catalogue supplied (or not), counting the calls.
+fn cli_plugged(args: &[&str], stdin: &str, supply: bool, calls: &AtomicUsize) -> Out {
+    let mut argv = vec!["plugged"];
+    argv.extend(args);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rhizome_pom::cli::run_with::<Plugged, rhizome_pom::cli::NoVerb>(
+        "plugged",
+        argv.into_iter().map(Into::into),
+        &mut stdin.as_bytes(),
+        &mut out,
+        &mut err,
+        || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(if supply {
+                catalogue()
+            } else {
+                Catalogue::default()
+            })
+        },
+        |_, verb, _| match verb {},
+    );
+    Out {
+        code,
+        out: String::from_utf8(out).unwrap(),
+        err: String::from_utf8(err).unwrap(),
+    }
+}
+
+fn plugged(args: &[&str], stdin: &str) -> Out {
+    cli_plugged(args, stdin, true, &AtomicUsize::new(0))
+}
+
+fn plugged_default(args: &[&str], stdin: &str) -> Out {
+    cli_plugged(args, stdin, false, &AtomicUsize::new(0))
+}
+
+fn plugged_file() -> String {
+    let f = file("a.plugged");
+    assert_eq!(plugged(&["new", &f], "").code, 0);
+    let o = plugged(
+        &["apply", &f, "-"],
+        &script(&[add("/stack", "blur", "soft")]),
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    f
+}
+
+fn plugged_row(f: &str, out: fn(&[&str], &str) -> Out) -> Json {
+    let o = out(&["read", f], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    let v: Json = serde_json::from_str(&o.out).unwrap();
+    v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["path"] == "/stack/soft")
+        .expect("the blur row")
+        .clone()
+}
+
+#[test]
+fn a_supplied_context_types_the_nodes_it_describes() {
+    let f = plugged_file();
+    let row = plugged_row(&f, plugged);
+    assert_eq!(row["role"], "node", "{row}");
+    assert_eq!(row["type"], "blur", "{row}");
+    assert_eq!(row["values"]["mod.amount"], json!(0.5), "{row}");
+}
+
+#[test]
+fn the_default_context_leaves_them_opaque_and_the_file_as_it_was() {
+    let f = plugged_file();
+    let before = fs::read(&f).unwrap();
+    let row = plugged_row(&f, plugged_default);
+    assert_eq!(row["role"], "opaque", "{row}");
+    // a write verb under the default can't edit an opaque node, and leaves the file alone
+    let o = plugged_default(&["set", &f, "/stack/soft/mod.amount=0.9"], "");
+    assert_eq!(o.code, 1, "{}{}", o.out, o.err);
+    assert_eq!(fs::read(&f).unwrap(), before);
+    // saving through it keeps the node whole
+    let o = plugged_default(&["apply", &f, "-"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(fs::read(&f).unwrap(), before);
+}
+
+#[test]
+fn set_run_and_apply_round_trip_typed_nodes_under_the_supplied_context() {
+    let f = plugged_file();
+    let o = plugged(&["set", &f, "/stack/soft/mod.amount=0.9"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(plugged_row(&f, plugged)["values"]["mod.amount"], json!(0.9));
+
+    let o = plugged(
+        &[
+            "run",
+            &f,
+            "value.set",
+            r#"{"at":"/stack/soft","key":"mod.amount","value":0.2}"#,
+        ],
+        "",
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(plugged_row(&f, plugged)["values"]["mod.amount"], json!(0.2));
+
+    let o = plugged(
+        &["apply", &f, "-"],
+        &script(&[
+            add("/stack", "sharpen", "crisp"),
+            run_line(
+                "value.set",
+                json!({"at": "/stack/crisp", "key": "mod.amount", "value": 0.7}),
+            ),
+        ]),
+    );
+    assert_eq!(o.code, 0, "{}", o.err);
+    // the file holds typed nodes: the default context still reads them as opaque, none lost
+    let o = plugged_default(&["read", &f], "");
+    let v: Json = serde_json::from_str(&o.out).unwrap();
+    let opaque: Vec<_> = v["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["role"] == "opaque")
+        .map(|r| r["path"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(opaque, ["/stack/crisp", "/stack/soft"]);
+    assert_eq!(plugged(&["read", &f, "/stack/crisp"], "").code, 0,);
+    assert_eq!(plugged_row(&f, plugged)["values"]["mod.amount"], json!(0.2));
+}
+
+#[test]
+fn descriptor_and_plugin_build_use_the_supplied_context() {
+    let o = plugged(&["descriptor"], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    for kind in ["blur", "sharpen"] {
+        assert!(o.out.contains(&format!("\"{kind}\"")), "{}", o.out);
+    }
+    let o = plugged_default(&["descriptor"], "");
+    assert!(!o.out.contains("\"blur\""), "{}", o.out);
+
+    let dir = std::path::PathBuf::from(file("x"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let o = plugged(&["plugin", "build", "-o", dir.to_str().unwrap()], "");
+    assert_eq!(o.code, 0, "{}", o.err);
+    let descriptor =
+        fs::read_to_string(dir.join("plugged.rhizome-plugin/descriptor.json")).unwrap();
+    assert!(descriptor.contains("\"sharpen\""), "{descriptor}");
+}
+
+#[test]
+fn the_context_is_built_once_and_only_when_a_document_is_needed() {
+    let f = plugged_file();
+    let calls = AtomicUsize::new(0);
+    // help and usage errors never build it
+    for args in [
+        vec!["--help"],
+        vec!["read", "--help"],
+        vec!["commands", "--help"],
+        vec!["nonsense"],
+        vec!["read"],
+    ] {
+        cli_plugged(&args, "", true, &calls);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    // a verb that opens a document builds it once
+    let o = cli_plugged(&["commands", &f], "", true, &calls);
+    assert_eq!(o.code, 0, "{}", o.err);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_context_that_fails_is_a_usage_error_with_its_reason() {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = rhizome_pom::cli::run_with::<Plugged, rhizome_pom::cli::NoVerb>(
+        "plugged",
+        ["plugged", "descriptor"].map(Into::into),
+        &mut "".as_bytes(),
+        &mut out,
+        &mut err,
+        || Err("the sidecar didn't start".to_string()),
+        |_, verb, _| match verb {},
+    );
+    assert_eq!(code, 2);
+    assert!(
+        String::from_utf8(err)
+            .unwrap()
+            .contains("the sidecar didn't start")
+    );
 }
