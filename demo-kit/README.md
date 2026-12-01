@@ -21,13 +21,13 @@ Swift tools in `swift/`, built to `../target/demo/`:
 By path. The app's `just` recipe builds the tools, then runs its own script:
 
 ```
-just -f ../../packages/demo-kit/justfile build     # or `just demo-kit::build` from packages/
+just -f ../../packages/main/demo-kit/justfile build     # or `just demo-kit::build` from packages/
 python3 scripts/demo/<app>_demo.py
 ```
 
 ```python
 import sys, pathlib
-sys.path.insert(0, str(pathlib.Path.home() / "rhizomatic-preset/packages/demo-kit"))
+sys.path.insert(0, str(pathlib.Path.home() / "rhizomatic-preset/worktrees/packages/main/demo-kit"))
 from demokit.tools import Tools
 from demokit.take import Take
 from demokit.edit import edit

@@ -5,7 +5,7 @@ import type { FieldRenderer } from "@preset.nz/facets"
 import { FieldShell, ReadOnlyText, registerFieldRenderer } from "@preset.nz/facets"
 
 // Strata's custom field renderers, copied verbatim from
-// `initiatives/strata/src/features/properties/renderers.tsx` (all but `colour-label`, which no
+// `worktrees/strata/main/src/features/properties/renderers.tsx` (all but `colour-label`, which no
 // inspector uses), with the VGA16 tables from its `src/lib/vga16.ts` inlined. One change from
 // Strata: they sit in facets' `FieldShell` and `ReadOnlyText` (facets 0.2) instead of a label-above
 // shell of their own, so they follow the panel's label layout. Strata takes this when it moves to
