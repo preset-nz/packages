@@ -1,3 +1,26 @@
+## 0.2.0 (2026-12-01)
+
+### Breaking Changes
+
+- `rhizome_pom::Error` has two new variants, and opening
+a file whose app isn't the model's is now refused.
+- main_with and run_with take a `context: impl FnOnce() -> Result<M::Context, String>` before `handler`; pass `|| Ok(Default::default())` to keep the old behaviour.
+
+### Features
+
+- a per-app CLI harness over Pom
+- --set assignments and a name hook for the CLI
+- apps add their own verbs to the CLI harness
+- a rhizome file names the app that wrote it
+- the rhizome command reads any rhizome file
+- descriptors tell the rhizome command an app's types
+- plugin bundles carry an app's descriptor to every tool
+- CLI harness opens documents with the app's context
+
+### Fixes
+
+- git sources ignore a GIT_DIR inherited from a hook
+
 ## 0.1.8 (2026-11-01)
 
 ### Features
