@@ -115,7 +115,12 @@ fn absolute(path: &Path) -> Result<(PathBuf, PathBuf), String> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    // The repo is the one around `dir`. A hook in a linked worktree exports GIT_DIR (and
+    // friends), which would override that discovery and read the hook's repo instead.
     let out = Command::new("git")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
         .arg("-C")
         .arg(dir)
         .args(args)
