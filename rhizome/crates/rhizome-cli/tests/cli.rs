@@ -231,7 +231,11 @@ fn have_git() -> bool {
 }
 
 fn git(d: &std::path::Path, args: &[&str]) {
+    // Run from a hook in a linked worktree, GIT_DIR would point every call at that repo.
     let o = Command::new("git")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
         .arg("-C")
         .arg(d)
         .args([
