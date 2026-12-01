@@ -6,9 +6,9 @@
 //!    window-state plugin puts it back where it was.
 //! 2. [`open`] creates the splash, hidden, centred on the display the main window is on.
 //! 3. The splash page shows its window once it has painted with its fonts ([`splash_painted`]).
-//! 4. The main window's first frame calls [`app_ready`]. Once the app is ready and at least
-//!    [`MIN_SHOWN`] has passed since launch, the main window shows and the splash fades and
-//!    closes.
+//! 4. The main window's first frame calls [`app_ready`]. Once the app is ready and the splash
+//!    has been on screen for at least [`MIN_SHOWN`], the main window shows and the splash
+//!    fades and closes.
 //!
 //! Every step's time since launch goes to stderr and to `splash.log` in the app's log folder.
 //!
@@ -25,9 +25,10 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
-/// The splash stays up at least this long from launch, so a fast app's splash reads as a
-/// moment rather than a flicker (splash.md, open question 1).
-const MIN_SHOWN: Duration = Duration::from_millis(1000);
+/// The splash stays on screen at least this long, counted from when it is shown, not from
+/// launch: a dev build takes ~750 ms to paint it, so counting from launch left it up for a
+/// quarter of a second (Georg, 2026-11-30; splash.md, open question 1).
+const MIN_SHOWN: Duration = Duration::from_millis(2000);
 /// If the main window never says it is ready (a crash in the webview), show it anyway: an app
 /// must never be stuck behind its splash.
 const GIVE_UP: Duration = Duration::from_secs(10);
@@ -46,6 +47,8 @@ struct State {
     webview_ready: bool,
     engine_ready: bool,
     handed_over: bool,
+    /// When the splash window was shown; the minimum counts from here.
+    shown_at: Option<Instant>,
     /// The latest status, kept so the page gets it once it has loaded (an `eval` before then
     /// is lost: the spike's second finding).
     status: String,
@@ -194,10 +197,11 @@ fn send_status(app: &AppHandle, text: &str) {
 pub fn splash_painted(app: AppHandle, via: String) {
     let splash = app.state::<Splash>();
     let status = {
-        let state = splash.state.lock().unwrap();
-        if state.handed_over {
+        let mut state = splash.state.lock().unwrap();
+        if state.handed_over || state.shown_at.is_some() {
             return;
         }
+        state.shown_at = Some(Instant::now());
         state.status.clone()
     };
     send_status(&app, &status);
@@ -205,6 +209,7 @@ pub fn splash_painted(app: AppHandle, via: String) {
         let _ = w.show();
     }
     splash.note(&format!("splash laid out and shown (via {via})"));
+    try_hand_over(&app);
 }
 
 /// The main window has drawn its first frame (`via` says whether an animation frame or the
@@ -225,13 +230,19 @@ pub fn app_ready(app: AppHandle, via: String) {
 
 fn try_hand_over(app: &AppHandle) {
     let splash = app.state::<Splash>();
-    {
+    let shown_at = {
         let state = splash.state.lock().unwrap();
         if !(state.webview_ready && state.engine_ready) || state.handed_over {
             return;
         }
-    }
-    let wait = splash.min_shown.saturating_sub(splash.start.elapsed());
+        // Not on screen yet: `splash_painted` calls back here once it is (the give-up still
+        // covers a splash that never paints).
+        let Some(shown_at) = state.shown_at else {
+            return;
+        };
+        shown_at
+    };
+    let wait = splash.min_shown.saturating_sub(shown_at.elapsed());
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(wait);
