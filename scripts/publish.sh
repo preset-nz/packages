@@ -28,7 +28,7 @@ git diff --quiet "$tag" HEAD -- "$pkg" ":(exclude)$pkg/playground" \
   || { echo "publish: $pkg/ changed since $tag; release it again (just release $pkg)" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "publish: the working tree isn't clean" >&2; exit 1; }
 git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null \
-  || { echo "publish: $tag isn't on GitHub; git push origin main --follow-tags" >&2; exit 1; }
+  || { echo "publish: $tag isn't on GitHub; merge the release PR, then git push origin $tag" >&2; exit 1; }
 
 # The package's crates: workspace members whose manifest sits under its folder.
 crates=$(cargo metadata --no-deps --format-version 1 | python3 -c '
