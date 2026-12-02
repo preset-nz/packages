@@ -12,10 +12,19 @@
 //! [`Document`]: crate::Document
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::plugin::TauriPlugin;
-use tauri::{Runtime, Url};
-use tauri_plugin_window_state::StateFlags;
+use tauri::{AppHandle, Manager, Runtime, Url};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
+
+/// The label of the window the splash gives way to.
+pub(crate) const MAIN: &str = "main";
+
+/// Set once [`window_state`]'s plugin has seen the main window. Its own state is private, and
+/// its calls panic without it, so this is how the splash knows it may restore: an app may leave
+/// the plugin out (Oblique's render dump does) and still open the splash. One app per process.
+static WINDOW_STATE_ON: AtomicBool = AtomicBool::new(false);
 
 /// The window-state plugin, set up the family's way. Add it to the builder, not in `setup`:
 /// the plugin restores a window as it is created, and the config's windows already exist by then.
@@ -26,12 +35,51 @@ use tauri_plugin_window_state::StateFlags;
 ///
 /// Size, position, maximised and full screen. Not visibility: a window hidden at quit would
 /// come back hidden.
+///
+/// The main window is left to [`crate::splash::open`], which restores it in `setup`: a window
+/// put back into full screen as it is created goes straight onto its own Space, shown, and
+/// the splash runs unseen behind it. The splash restores everything else at once and full
+/// screen only when it hands over.
 pub fn window_state<R: Runtime>() -> TauriPlugin<R> {
     tauri_plugin_window_state::Builder::new()
         .with_state_flags(flags())
         // The splash is app-kit's own window, centred each launch; its position isn't state.
         .with_denylist(&["splash"])
+        .with_filter(|label| {
+            if label == MAIN {
+                WINDOW_STATE_ON.store(true, Ordering::Relaxed);
+            }
+            true
+        })
+        .skip_initial_state(MAIN)
         .build()
+}
+
+/// Put the main window back where it was, except full screen, and say whether it was in full
+/// screen when the app quit. Without [`window_state`] on the builder it does nothing.
+///
+/// [`crate::splash::open`] calls this; an app that opens no app-kit splash calls it in `setup`
+/// instead, or its main window opens at the config's size.
+pub fn restore_main_window<R: Runtime>(app: &AppHandle<R>) -> bool {
+    if !WINDOW_STATE_ON.load(Ordering::Relaxed) {
+        return false;
+    }
+    let Some(main) = app.get_webview_window(MAIN) else {
+        return false;
+    };
+    let _ = main.restore_state(flags() - StateFlags::FULLSCREEN);
+    saved_full_screen(app).unwrap_or(false)
+}
+
+/// The plugin keeps its cache private, so read the file it loaded at startup.
+fn saved_full_screen<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
+    let path = app.path().app_config_dir().ok()?.join(app.filename());
+    full_screen_in(&std::fs::read(path).ok()?)
+}
+
+fn full_screen_in(json: &[u8]) -> Option<bool> {
+    let states: serde_json::Value = serde_json::from_slice(json).ok()?;
+    states.get(MAIN)?.get("fullscreen")?.as_bool()
 }
 
 fn flags() -> StateFlags {
@@ -60,6 +108,14 @@ mod tests {
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn full_screen_is_read_from_the_main_window_only() {
+        let json = br#"{"main":{"width":1,"fullscreen":true},"settings":{"fullscreen":false}}"#;
+        assert_eq!(full_screen_in(json), Some(true));
+        assert_eq!(full_screen_in(br#"{"settings":{"fullscreen":true}}"#), None);
+        assert_eq!(full_screen_in(b"not json"), None);
     }
 
     #[test]
