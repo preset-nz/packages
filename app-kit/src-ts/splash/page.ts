@@ -63,7 +63,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
 
 // Crop marks in each corner, the registration target on the right edge, then the swatches of
 // the four process inks and the app's ink, with a strip of its steps beneath.
-function register(options: RegisterBackground, name: string): HTMLElement {
+function register(options: RegisterBackground): HTMLElement {
   const bg = element("div", "bg")
   for (const v of ["top", "bottom"])
     for (const h of ["left", "right"]) {
@@ -92,9 +92,6 @@ function register(options: RegisterBackground, name: string): HTMLElement {
       }),
     )
   })
-  const label = element("span", "label")
-  label.textContent = `${name} ink`
-  bg.append(label)
   return bg
 }
 
@@ -126,7 +123,7 @@ export function splashPage(options: SplashOptions): void {
 
   const main = element("main", "splash")
   main.setAttribute("aria-live", "polite")
-  const bg = "picture" in options ? picture(options.picture) : register(options, name)
+  const bg = "picture" in options ? picture(options.picture) : register(options)
 
   const icon = element("img", "icon")
   icon.src = options.icon
