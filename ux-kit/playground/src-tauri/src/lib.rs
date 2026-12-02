@@ -22,6 +22,9 @@ pub fn run() {
             let path = preset_preferences::tauri::default_path(app.handle())?;
             app.manage(preset_preferences::Preferences::open(prefs::schema(), path));
             menu::install(app.handle())?;
+            // The spike splash isn't app-kit's, so the main window's place is restored here
+            // (app-kit's splash does it itself). Goes with the spike in app-kit epic 07, story 03.
+            preset_app_kit::restore_main_window(app.handle());
             splash::open(app.handle())?;
             Ok(())
         })
