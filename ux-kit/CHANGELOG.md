@@ -1,3 +1,9 @@
+## 0.1.5 (2026-12-02)
+
+### Features
+
+- brand.css with the studio's colours and faces
+
 ## 0.1.4 (2026-11-11)
 
 ### Features
