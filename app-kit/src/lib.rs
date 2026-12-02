@@ -82,7 +82,7 @@ pub use paths::{
     app_kit_remember_path, app_kit_reveal_path, PickFilter, RecentPaths,
 };
 pub use recent::{labels as recent_labels, Recents};
-pub use restore::{app_kit_document_note, window_state, NOTE_EVENT};
+pub use restore::{app_kit_document_note, restore_main_window, window_state, NOTE_EVENT};
 pub use splash::{app_kit_splash_painted, app_kit_splash_ready};
 // At the root beside the other commands: `#[tauri::command]` exports its helper macros here, and
 // `generate_handler!` looks for them next to the path it is given.

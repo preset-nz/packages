@@ -7,15 +7,17 @@
 //! The page calls only app-listed commands, so the app's capability files stay as they are.
 //!
 //! The order of a launch:
-//! 1. The main window is created hidden (`"visible": false` in `tauri.conf.json`), and the
-//!    window-state plugin puts it back where it was.
-//! 2. [`open`] creates the splash, hidden, centred on the display the main window is on. The
+//! 1. The main window is created hidden (`"visible": false` in `tauri.conf.json`).
+//! 2. [`open`] puts it back where it was, but not into full screen yet: a window in full screen
+//!    goes onto its own Space and shows at once, and the splash would run unseen behind it.
+//!    Then it creates the splash, hidden, centred on the display the main window is on. The
 //!    log calls this "setup reached", and the clock starts here.
 //! 3. The splash page shows its window once it has painted with its fonts
 //!    ([`app_kit_splash_painted`]).
 //! 4. The app calls [`app_kit_splash_ready`] once the main window has drawn what it needs. Once
 //!    it is ready and the splash has been on screen for at least 2 s (counted from when it was
-//!    shown, not from launch), the main window shows and the splash fades and closes. If
+//!    shown, not from launch), the main window shows (going back into full screen if it was
+//!    there at quit) and the splash fades and closes. If
 //!    ready never comes, the main window shows after 10 s anyway: an app is never stuck
 //!    behind its splash.
 //!
@@ -129,6 +131,8 @@ pub struct Splash {
     start: Instant,
     /// Debug knob: ready counts only from this time (`PRESET_SPLASH_SLOW_MS`).
     hold_ready_until: Option<Instant>,
+    /// The main window was in full screen at quit: it goes back there at the hand-over.
+    full_screen: bool,
     inner: Mutex<Inner>,
 }
 
@@ -137,6 +141,7 @@ impl Splash {
         Self {
             start,
             hold_ready_until: hold.map(|h| start + h),
+            full_screen: false,
             inner: Mutex::new(Inner {
                 launch: Launch::new(start, min_shown, GIVE_UP),
                 status: String::new(),
@@ -194,15 +199,23 @@ fn encode(s: &str) -> String {
 
 /// Turn the splash on: manage its state and create the window, hidden. The page calls only
 /// app-listed commands, which Tauri checks only in an app with an app manifest (none of ours),
-/// so the splash needs no capability. Call from `setup`, after the window-state plugin has placed the
-/// main window. The clock starts here.
+/// so the splash needs no capability. Call from `setup`, with [`crate::window_state`] on the
+/// builder: this restores the main window's place, which that plugin leaves to the splash. The
+/// clock starts here.
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let start = Instant::now();
     let min_shown = knob_ms("PRESET_SPLASH_MIN_MS").unwrap_or(MIN_SHOWN);
     let hold = knob_ms("PRESET_SPLASH_SLOW_MS");
-    app.manage(Splash::new(start, min_shown, hold));
+    let full_screen = crate::restore::restore_main_window(app);
+    app.manage(Splash {
+        full_screen,
+        ..Splash::new(start, min_shown, hold)
+    });
     let splash = app.state::<Splash>();
     splash.note("setup reached");
+    if full_screen {
+        splash.note("main window was in full screen: back there at the hand-over");
+    }
 
     let info = app.package_info();
     // The page draws its misprint from this seed, so every launch can look different and any
@@ -261,7 +274,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// to are in the same place. Falls back to the splash's own display.
 fn centre_on_main<R: Runtime>(app: &AppHandle<R>, splash: &tauri::WebviewWindow<R>) {
     let monitor = app
-        .get_webview_window("main")
+        .get_webview_window(crate::restore::MAIN)
         .and_then(|m| m.current_monitor().ok().flatten())
         .or_else(|| splash.current_monitor().ok().flatten());
     let Some(monitor) = monitor else {
@@ -413,9 +426,12 @@ fn hand_over<R: Runtime>(app: &AppHandle<R>) {
     if !splash.inner.lock().unwrap().launch.hand_over() {
         return;
     }
-    if let Some(main) = app.get_webview_window("main") {
+    if let Some(main) = app.get_webview_window(crate::restore::MAIN) {
         let _ = main.show();
         let _ = main.set_focus();
+        if splash.full_screen {
+            let _ = main.set_fullscreen(true);
+        }
     }
     splash.note("main window shown");
     if let Some(w) = app.get_webview_window(LABEL) {
