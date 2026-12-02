@@ -1,6 +1,17 @@
 # Changelog
 
 Releases up to 0.1.2 are described by their tags and commit messages.
+## 0.1.6 (2026-12-02)
+
+### Features
+
+- launch splash in Rust
+- splash page and splashReady
+
+### Fixes
+
+- splash register without the ink label
+
 ## 0.1.5 (2026-11-01)
 
 ### Features
