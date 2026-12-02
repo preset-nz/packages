@@ -18,3 +18,10 @@ allowBuilds:
   esbuild: true
   lefthook: true
   workerd: true
+
+# The family's exclude from pnpm's one-day release hold (Family requirements):
+# Tauri's npm halves must follow its crates at once.
+minimumReleaseAgeExclude:
+  - '@tauri-apps/*'
+  # Ours: we publish them, so the hold guards nothing.
+  - '@preset.nz/*'
