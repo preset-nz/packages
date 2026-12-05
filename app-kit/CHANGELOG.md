@@ -1,6 +1,12 @@
 # Changelog
 
 Releases up to 0.1.2 are described by their tags and commit messages.
+## 0.1.7 (2026-12-05)
+
+### Fixes
+
+- show the splash when the app quit in full screen
+
 ## 0.1.6 (2026-12-02)
 
 ### Features
