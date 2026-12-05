@@ -7,6 +7,8 @@
 # It refuses unless the package's newest tag (`just release <pkg>` makes it) is
 # on GitHub and in this branch, its folder is unchanged since, and the tree is
 # clean: a registry never gets a version that differs from a public commit.
+# It checks every login it will need before uploading anything, and skips what a
+# registry already has at this version, so a run that stopped halfway can be rerun.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -39,18 +41,76 @@ for p in json.load(sys.stdin)["packages"]:
     if rel.startswith(pkg + "/") and p.get("publish") != []:
         print(p["name"])' "$pkg")
 
+npm_name=""
+[ -f "$pkg/package.json" ] && npm_name=$(sed -n 's/^  "name": "\(.*\)",$/\1/p' "$pkg/package.json")
+npm_version=""
+[ -n "$npm_name" ] && npm_version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$pkg/package.json")
+
+# Logins, before anything goes up: a missing one used to stop the run after the
+# crates were published, leaving the npm half and the GitHub release undone.
+if [ ${#dry[@]} -eq 0 ]; then
+  missing=()
+  if [ -n "$crates" ] && [ -z "${CARGO_REGISTRY_TOKEN:-}" ] \
+     && ! grep -qs '^token' "${CARGO_HOME:-$HOME/.cargo}/credentials.toml"; then
+    missing+=("crates.io: run cargo login")
+  fi
+  if [ -n "$npm_name" ] && ! npm whoami >/dev/null 2>&1; then
+    missing+=("npm: run npm login")
+  fi
+  gh auth status >/dev/null 2>&1 || missing+=("GitHub: run gh auth login")
+  if [ ${#missing[@]} -gt 0 ]; then
+    echo "publish: not signed in; nothing was published" >&2
+    printf '  %s\n' "${missing[@]}" >&2
+    exit 1
+  fi
+fi
+
+# What a registry already has at this version is skipped.
+crate_version() {
+  cargo metadata --no-deps --format-version 1 | python3 -c '
+import json, sys
+print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == sys.argv[1]))' "$1"
+}
+crate_published() {
+  # The sparse index: one JSON line per published version.
+  local name=$1 version=$2 path
+  case ${#name} in
+    1) path=1/$name ;;
+    2) path=2/$name ;;
+    3) path=3/${name:0:1}/$name ;;
+    *) path=${name:0:2}/${name:2:2}/$name ;;
+  esac
+  curl -fsS "https://index.crates.io/$path" 2>/dev/null \
+    | grep -q "\"vers\":\"$version\""
+}
+
 echo "publish: $tag"
 if [ -n "$crates" ]; then
   args=()
-  for c in $crates; do args+=(-p "$c"); done
-  echo "crates.io: $crates"
-  cargo publish "${args[@]}" ${dry[@]+"${dry[@]}"}
+  for c in $crates; do
+    v=$(crate_version "$c")
+    if crate_published "$c" "$v"; then
+      echo "crates.io: $c $v is already published; skipping"
+    else
+      args+=(-p "$c")
+    fi
+  done
+  if [ ${#args[@]} -gt 0 ]; then
+    echo "crates.io: $crates"
+    cargo publish "${args[@]}" ${dry[@]+"${dry[@]}"}
+  fi
 fi
-if [ -f "$pkg/package.json" ]; then
-  echo "npm: $(sed -n 's/^  "name": "\(.*\)",$/\1/p' "$pkg/package.json")"
-  (cd "$pkg" && pnpm publish ${dry[@]+"${dry[@]}"})
+if [ -n "$npm_name" ]; then
+  if [ "$(npm view "$npm_name@$npm_version" version 2>/dev/null)" = "$npm_version" ]; then
+    echo "npm: $npm_name $npm_version is already published; skipping"
+  else
+    echo "npm: $npm_name"
+    (cd "$pkg" && pnpm publish ${dry[@]+"${dry[@]}"})
+  fi
 fi
-if [ ${#dry[@]} -eq 0 ]; then
+if gh release view "$tag" --repo preset-nz/packages >/dev/null 2>&1; then
+  echo "GitHub: release $tag already exists; skipping"
+elif [ ${#dry[@]} -eq 0 ]; then
   gh release create "$tag" --repo preset-nz/packages --generate-notes
 else
   echo "would run: gh release create $tag --repo preset-nz/packages --generate-notes"
