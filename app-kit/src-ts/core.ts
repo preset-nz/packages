@@ -24,6 +24,7 @@ export {
   revealPath,
   useMissingCheck,
 } from "./paths"
+export { aiAvailable } from "./platform"
 export {
   createMultiSelection,
   createSelection,

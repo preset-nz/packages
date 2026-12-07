@@ -32,6 +32,8 @@
 //!         preset_app_kit::app_kit_undo,
 //!         preset_app_kit::app_kit_redo,
 //!         preset_app_kit::app_kit_text_menu,
+//!         // Only for apps with AI features: see the Platform note in the README.
+//!         preset_app_kit::app_kit_platform_ai_available,
 //!         // Only for apps with a `PathField`: see the Recent paths section of the README.
 //!         preset_app_kit::app_kit_recent_paths,
 //!         preset_app_kit::app_kit_remember_path,
@@ -59,6 +61,7 @@ mod menu;
 #[cfg(feature = "models")]
 pub mod models;
 mod paths;
+pub mod platform;
 mod recent;
 mod restore;
 pub mod splash;
@@ -81,6 +84,7 @@ pub use paths::{
     app_kit_path_field_menu, app_kit_paths_exist, app_kit_pick_file, app_kit_recent_paths,
     app_kit_remember_path, app_kit_reveal_path, PickFilter, RecentPaths,
 };
+pub use platform::{ai_available, app_kit_platform_ai_available, Platform};
 pub use recent::{labels as recent_labels, Recents};
 pub use restore::{app_kit_document_note, restore_main_window, window_state, NOTE_EVENT};
 pub use splash::{app_kit_splash_painted, app_kit_splash_ready};
