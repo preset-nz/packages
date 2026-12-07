@@ -1,6 +1,12 @@
 # Changelog
 
 Releases up to 0.1.2 are described by their tags and commit messages.
+## 0.1.8 (2026-12-07)
+
+### Features
+
+- add platform::ai_available for the Mac-only AI gate
+
 ## 0.1.7 (2026-12-05)
 
 ### Fixes
