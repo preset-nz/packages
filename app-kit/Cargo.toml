@@ -26,10 +26,14 @@ sha2 = { version = "0.11", optional = true }
 # whole-request timeout. reqwest's blocking timeout is per read, so a stall can't hang a cancel.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"], optional = true }
 
-# Rounded corners on the splash with public AppKit, so apps need no `macos-private-api`.
+# Public AppKit only, so apps need no `macos-private-api`: rounded corners on the splash, and
+# the full-screen title bar inset.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "NSColor"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "NSColor", "NSApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+# `with_webview`, to reach the WKWebView. Every app has the default runtime anyway.
+tauri = { version = "2", default-features = false, features = ["wry"] }
 
 [features]
 default = []

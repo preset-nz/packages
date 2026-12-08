@@ -55,6 +55,7 @@
 mod command;
 mod config;
 mod document;
+mod fullscreen;
 mod guard;
 mod history;
 mod menu;
