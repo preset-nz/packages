@@ -19,6 +19,8 @@
 use tauri::{Runtime, Window};
 
 /// A rectangle in AppKit screen coordinates (origin bottom left, y up).
+// Only the macOS build and the tests use it.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rect {
     pub x: f64,
@@ -31,6 +33,7 @@ pub(crate) struct Rect {
 /// the two, if the bar covers the window's top edge. A bar that is off-screen (above the top
 /// of the window, as it is when it has slid away), beside the window, or lower down and not
 /// touching the top edge covers nothing.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn top_overlap(window: Rect, bar: Rect) -> f64 {
     let across = bar.x < window.x + window.w && bar.x + bar.w > window.x;
     let window_top = window.y + window.h;
