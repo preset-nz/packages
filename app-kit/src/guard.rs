@@ -362,12 +362,17 @@ fn quit<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Pass the app's window events here: the main window's close button, Cmd+W and
-/// File > Close are held while the guard runs, then the window is destroyed.
+/// File > Close are held while the guard runs, then the window is destroyed. A resize keeps the
+/// page below the title bar in full screen on macOS ([`crate::fullscreen`]).
 ///
 /// ```ignore
 /// tauri::Builder::default().on_window_event(preset_app_kit::on_window_event)
 /// ```
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if matches!(event, WindowEvent::Resized(_)) {
+        crate::fullscreen::on_resized(window);
+        return;
+    }
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
     };

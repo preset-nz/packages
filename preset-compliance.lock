@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "51f64415c448a5ade5f41cc16b86a3ea7165bc5e7140d495e74635c058537028"
+sha256 = "66d076c6853339cd8ce2dce5af87b8376d86928890a0a579bda85af5af499e50"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -18,7 +18,7 @@ sha256 = "27febc41caa263207f74d2b83024fe3e1f771167a7f9cfb21be17ed3e3222cc7"
 
 [[inputs]]
 path = "app-kit/Cargo.toml"
-sha256 = "32d877b9294ea22dd4bda85e882ed419bdf2d1c93d8adfec623ff9fc16a60954"
+sha256 = "07ac3a1b445f336c585e3df87d7a4d7aba25dde661750472410b74d2e42a1bb6"
 
 [[inputs]]
 path = "math/Cargo.toml"
@@ -64,7 +64,7 @@ sha256 = "2695a47afdc8eaed75cf10fab17237eec5d109aeff4d259c2a8a0e60a29a3e5f"
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.lock"
 ecosystem = "cargo"
-sha256 = "f87d18fbf31031cd4d57dac9cd0222a76f61e0198a073d9a0bc1ea6f5e5c1fab"
+sha256 = "1eb3234687c8eb1a3668d7396937514f7b9e5c30fa88a4565b2813132f3bf4d3"
 
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.toml"
