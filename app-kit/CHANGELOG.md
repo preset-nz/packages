@@ -1,6 +1,13 @@
 # Changelog
 
 Releases up to 0.1.2 are described by their tags and commit messages.
+## 0.1.9 (2026-12-09)
+
+### Fixes
+
+- keep the page below the title bar in full screen
+- allow the macOS-only overlap helper off macOS
+
 ## 0.1.8 (2026-12-07)
 
 ### Features
