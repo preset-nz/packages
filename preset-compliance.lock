@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "66d076c6853339cd8ce2dce5af87b8376d86928890a0a579bda85af5af499e50"
+sha256 = "f2d99908d873cd2db4380a47777d463d74961ddf626dc1d00b5b311fe0a911f9"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -18,7 +18,7 @@ sha256 = "27febc41caa263207f74d2b83024fe3e1f771167a7f9cfb21be17ed3e3222cc7"
 
 [[inputs]]
 path = "app-kit/Cargo.toml"
-sha256 = "07ac3a1b445f336c585e3df87d7a4d7aba25dde661750472410b74d2e42a1bb6"
+sha256 = "67957b03a712b783a8bea508669d3e0dce7749f7e37499a47a04fcd4374695a4"
 
 [[inputs]]
 path = "math/Cargo.toml"
@@ -64,7 +64,7 @@ sha256 = "2695a47afdc8eaed75cf10fab17237eec5d109aeff4d259c2a8a0e60a29a3e5f"
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.lock"
 ecosystem = "cargo"
-sha256 = "1eb3234687c8eb1a3668d7396937514f7b9e5c30fa88a4565b2813132f3bf4d3"
+sha256 = "7b73ec28cf8e0c059e06aef2696b463104901e419d1406dc8b1a788e70e168eb"
 
 [[inputs]]
 path = "ux-kit/playground/src-tauri/Cargo.toml"
@@ -2153,7 +2153,7 @@ scope = "shipped"
 [[packages]]
 ecosystem = "cargo"
 name = "preset-app-kit"
-version = "0.1.8"
+version = "0.1.9"
 source = "path"
 declared = "MIT"
 scope = "shipped"
