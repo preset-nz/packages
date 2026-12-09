@@ -1,6 +1,6 @@
 [package]
 name = "preset-math"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "Value shaping for the preset.nz desktop apps: fit, lerp, smooth, bias, gain and one curve that evaluates identically in Rust and TypeScript."
