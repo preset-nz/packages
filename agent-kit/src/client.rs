@@ -757,16 +757,7 @@ impl Http {
             return Ok(Vec::new());
         }
         let started = Instant::now();
-        let mut request = self
-            .agent
-            .post(&format!("{}/embeddings", self.base))
-            .config()
-            .timeout_global(Some(EMBED_TIMEOUT))
-            .build()
-            .header("Content-Type", "application/json");
-        if let Some(auth) = bearer(&self.key) {
-            request = request.header("Authorization", auth);
-        }
+        let request = self.posting(&format!("{}/embeddings", self.base), EMBED_TIMEOUT);
         let body = json!({ "model": model, "input": texts });
         let late = || started.elapsed() >= EMBED_TIMEOUT;
         let timed_out = || {
@@ -806,6 +797,111 @@ impl Http {
         vectors(&text, texts.len())
     }
 }
+
+/// What asking a server to unload a model came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unload {
+    /// The model no longer holds memory: unloaded now, or it wasn't loaded.
+    Done,
+    /// The server offers no way to unload it, so it stays loaded until the
+    /// server's own idle timeout or the user unloads it there.
+    Unsupported,
+}
+
+impl Http {
+    /// Asks the server to drop `model` from memory, so the GPU is free for
+    /// other work. `model` is the id the server knows (a resolved model, not
+    /// "auto"). Each server does it its own way:
+    ///
+    /// - LM Studio: `POST /api/v1/models/unload` with the model as its
+    ///   instance id, which is what a model loaded on request is called. Its
+    ///   listing shows no instance ids, so a second instance loaded by hand
+    ///   (`key:2`) isn't found and the answer is [`Unload::Unsupported`].
+    /// - oMLX: `POST /v1/models/<id>/unload`. Its ids are folder names one
+    ///   level deep, so they hold no slash.
+    /// - Ollama, which has neither listing: `POST /api/generate` with
+    ///   `keep_alive: 0`, which unloads without generating.
+    ///
+    /// A model the listing shows as not loaded, or doesn't list, is
+    /// [`Unload::Done`] without asking. A server without the route (404,
+    /// 405, 501) is [`Unload::Unsupported`]. Any other refusal, no answer,
+    /// a timeout or a wanted key is an error.
+    pub fn unload(&self, model: &str) -> Result<Unload, String> {
+        let root = self.base.strip_suffix("/v1").unwrap_or(&self.base);
+        let (url, body) = match self.listing()? {
+            Some(Listing::LmStudio(j)) => {
+                let entry = j["data"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|m| m.get("id").and_then(Json::as_str) == Some(model));
+                if entry.is_none_or(|m| m.get("state").and_then(Json::as_str) != Some("loaded")) {
+                    return Ok(Unload::Done);
+                }
+                (
+                    format!("{root}/api/v1/models/unload"),
+                    json!({ "instance_id": model }),
+                )
+            }
+            Some(Listing::Omlx(j)) => {
+                let entry = omlx_models(&j, |_| true)
+                    .find(|m| m.get("id").and_then(Json::as_str) == Some(model));
+                if entry.is_none_or(|m| m.get("loaded").and_then(Json::as_bool) == Some(false)) {
+                    return Ok(Unload::Done);
+                }
+                (format!("{}/models/{model}/unload", self.base), json!({}))
+            }
+            None => (
+                format!("{root}/api/generate"),
+                json!({ "model": model, "keep_alive": 0 }),
+            ),
+        };
+        let response = self
+            .posting(&url, UNLOAD_TIMEOUT)
+            .send(body.to_string())
+            .map_err(|e| match e {
+                ureq::Error::Timeout(_) => format!(
+                    "the server at {} took over {} s to unload the model",
+                    self.base,
+                    UNLOAD_TIMEOUT.as_secs()
+                ),
+                _ => unreachable(&self.base),
+            });
+        let mut response = response?;
+        let status = response.status().as_u16();
+        let text = response.body_mut().read_to_string().unwrap_or_default();
+        match status {
+            _ if wants_key(status, &text) => Err(key_wanted(&self.base)),
+            200..=299 => Ok(Unload::Done),
+            // No such route, method or feature: this server can't unload.
+            404 | 405 | 501 => Ok(Unload::Unsupported),
+            _ => Err(refusal(status, &text)),
+        }
+    }
+
+    /// A JSON POST to `url` with the key, if any, and `timeout` for the whole
+    /// exchange. Chat, embeddings and unload all start here.
+    fn posting(
+        &self,
+        url: &str,
+        timeout: Duration,
+    ) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
+        let request = self
+            .agent
+            .post(url)
+            .config()
+            .timeout_global(Some(timeout))
+            .build()
+            .header("Content-Type", "application/json");
+        match bearer(&self.key) {
+            Some(auth) => request.header("Authorization", auth),
+            None => request,
+        }
+    }
+}
+
+/// How long an unload may take.
+const UNLOAD_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How long one embeddings request may take, a model load included.
 pub const EMBED_TIMEOUT: Duration = Duration::from_secs(120);
@@ -871,16 +967,7 @@ impl Model for Http {
             return Err(Failure::Time);
         }
         let late = || Instant::now() >= deadline;
-        let mut request = self
-            .agent
-            .post(&self.url)
-            .config()
-            .timeout_global(Some(left))
-            .build()
-            .header("Content-Type", "application/json");
-        if let Some(auth) = bearer(&self.key) {
-            request = request.header("Authorization", auth);
-        }
+        let request = self.posting(&self.url, left);
         let response = request.send(body.to_string()).map_err(|e| {
             if late() {
                 Failure::Time
@@ -1187,17 +1274,23 @@ mod tests {
     /// Serves one canned response per connection and records each request,
     /// head and body, so what the client actually sent can be read.
     fn serve(
-        status: &str,
+        status: &'static str,
         body: &'static str,
         times: usize,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        serve_each(vec![(status, body); times])
+    }
+
+    /// As [`serve`], one canned response per connection, in order.
+    fn serve_each(
+        replies: Vec<(&'static str, &'static str)>,
     ) -> (String, std::thread::JoinHandle<Vec<String>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
-        let status = status.to_string();
         let handle = std::thread::spawn(move || {
             let mut heads = Vec::new();
-            for _ in 0..times {
+            for (status, body) in replies {
                 let (mut conn, _) = listener.accept().unwrap();
                 // A request that never finishes fails the test, not hangs it.
                 conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -1331,26 +1424,11 @@ mod tests {
         // A plain OpenAI server: neither listing parses, then `/models` does.
         const OPENAI: &str = r#"{"object":"list","data":[{"id":"embed"}]}"#;
         const NONE: &str = r#"{"detail":"not found"}"#;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}/v1", listener.local_addr().unwrap());
-        let server = std::thread::spawn(move || {
-            use std::io::{Read, Write};
-            for body in [NONE, NONE, OPENAI] {
-                let (mut conn, _) = listener.accept().unwrap();
-                let mut buf = [0u8; 4096];
-                let _ = conn.read(&mut buf).unwrap();
-                let status = if body == NONE {
-                    "404 Not Found"
-                } else {
-                    "200 OK"
-                };
-                let _ = write!(
-                    conn,
-                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-            }
-        });
+        let (base, server) = serve_each(vec![
+            ("404 Not Found", NONE),
+            ("404 Not Found", NONE),
+            ("200 OK", OPENAI),
+        ]);
         let http = Http::new(&Settings {
             base_url: base,
             ..Settings::default()
@@ -1361,6 +1439,104 @@ mod tests {
         }];
         assert_eq!(http.embedding_models().unwrap(), want);
         server.join().unwrap();
+    }
+
+    fn heads_of(served: std::thread::JoinHandle<Vec<String>>) -> Vec<String> {
+        served
+            .join()
+            .unwrap()
+            .into_iter()
+            .map(|h| h.lines().next().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    fn http_at(base: String) -> Http {
+        Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        })
+    }
+
+    #[test]
+    fn lm_studio_unloads_through_its_rest_api() {
+        const LM: &str = r#"{"data":[{"id":"qwen3-vl-8b","type":"vlm","state":"loaded"}]}"#;
+        let (base, served) = serve("200 OK", LM, 2);
+        assert_eq!(http_at(base).unload("qwen3-vl-8b"), Ok(Unload::Done));
+        let heads = served.join().unwrap();
+        assert!(
+            heads[1].starts_with("post /api/v1/models/unload "),
+            "{}",
+            heads[1]
+        );
+        assert!(heads[1].contains(r#""instance_id":"qwen3-vl-8b""#));
+    }
+
+    #[test]
+    fn a_model_that_is_not_loaded_is_not_asked_about() {
+        const LM: &str = r#"{"data":[{"id":"m","type":"vlm","state":"not-loaded"}]}"#;
+        let (base, served) = serve("200 OK", LM, 1);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Done));
+        assert_eq!(heads_of(served).len(), 1);
+        const OMLX: &str = r#"{"models":[{"id":"m","loaded":false,"model_type":"vlm"}]}"#;
+        // oMLX: LM Studio's listing doesn't parse, then oMLX's does.
+        let (base, served) = serve("200 OK", OMLX, 2);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Done));
+        assert_eq!(heads_of(served).len(), 2);
+    }
+
+    #[test]
+    fn omlx_unloads_by_model_path() {
+        const OMLX: &str = r#"{"models":[{"id":"m","loaded":true,"model_type":"vlm"}]}"#;
+        let (base, served) = serve("200 OK", OMLX, 3);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Done));
+        assert!(heads_of(served)[2].starts_with("post /v1/models/m/unload "));
+    }
+
+    #[test]
+    fn a_server_with_neither_listing_is_asked_the_ollama_way() {
+        let (base, served) = serve("200 OK", r#"{"done":true}"#, 3);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Done));
+        let heads = served.join().unwrap();
+        assert!(heads[2].starts_with("post /api/generate "), "{}", heads[2]);
+        assert!(heads[2].contains(r#""keep_alive":0"#));
+        // One that refuses that too can't unload.
+        let (base, served) = serve("404 Not Found", r#"{"detail":"Not Found"}"#, 3);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Unsupported));
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn an_unlisted_model_is_not_asked_about() {
+        const LM: &str = r#"{"data":[{"id":"other","type":"vlm","state":"loaded"}]}"#;
+        let (base, served) = serve("200 OK", LM, 1);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Done));
+        assert_eq!(heads_of(served).len(), 1);
+    }
+
+    #[test]
+    fn an_unload_refused_for_another_reason_says_why() {
+        const LM: &str = r#"{"data":[{"id":"m","type":"vlm","state":"loaded"}]}"#;
+        let (base, served) = serve_each(vec![
+            ("200 OK", LM),
+            ("500 Internal Server Error", r#"{"error":"engine crashed"}"#),
+        ]);
+        assert_eq!(
+            http_at(base).unload("m"),
+            Err("the model answered 500: engine crashed".to_string())
+        );
+        served.join().unwrap();
+        // A 404 from a listed, loaded model: the route is missing.
+        let (base, served) = serve_each(vec![("200 OK", LM), ("404 Not Found", "{}")]);
+        assert_eq!(http_at(base).unload("m"), Ok(Unload::Unsupported));
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn an_unload_without_a_key_says_one_is_wanted() {
+        const REFUSAL: &str = r#"{"error":{"message":"API key required"}}"#;
+        let (base, served) = serve("401 Unauthorized", REFUSAL, 1);
+        assert_eq!(http_at(base.clone()).unload("m"), Err(key_wanted(&base)));
+        served.join().unwrap();
     }
 
     #[test]
