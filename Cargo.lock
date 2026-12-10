@@ -2475,6 +2475,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 name = "preset-agent-kit"
 version = "0.2.1"
 dependencies = [
+ "base64 0.23.1",
  "serde",
  "serde_json",
  "ureq",
