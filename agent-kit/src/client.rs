@@ -350,9 +350,30 @@ pub trait Model {
     ) -> Result<Turn, Failure>;
 }
 
+/// A user message that carries `text` and one image, in the OpenAI chat
+/// shape that LM Studio, Ollama and oMLX read for a vision model: a text part,
+/// then an `image_url` part holding the bytes as a base64 `data:` URL. `mime`
+/// is the bytes' type, such as `image/jpeg`. The bytes go as they are: the
+/// caller picks the size it sends, since a smaller image leaves more of the
+/// machine's memory to the model.
+pub fn user_with_image(text: &str, mime: &str, bytes: &[u8]) -> Json {
+    use base64::Engine as _;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    json!({
+        "role": "user",
+        "content": [
+            { "type": "text", "text": text },
+            { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{data}") } },
+        ],
+    })
+}
+
 /// A request's body. `quick` turns reasoning off; considered leaves the
 /// server's default. `sampling` is that mode's preset. Never a `response_format`: a JSON schema forces the
 /// reasoning block into JSON on LM Studio and the answer comes back empty.
+/// With no tools (an empty array, or null) the `tools` key is left out: a
+/// one-shot question has none, and OpenAI's own API refuses an empty list.
+/// The same goes for a tool loop whose toolbox lists nothing.
 pub fn body(
     model: &str,
     messages: &[Json],
@@ -364,7 +385,6 @@ pub fn body(
     let mut b = json!({
         "model": model,
         "messages": messages,
-        "tools": tools,
         "stream": true,
         "stream_options": { "include_usage": true },
         "max_tokens": max_tokens,
@@ -374,6 +394,9 @@ pub fn body(
         "min_p": sampling.min_p,
         "presence_penalty": sampling.presence_penalty,
     });
+    if tools.as_array().is_some_and(|t| !t.is_empty()) {
+        b["tools"] = tools.clone();
+    }
     if quick {
         // Two spellings of one request: LM Studio reads the first, oMLX the
         // second, and a server that reads neither ignores both. Without the
@@ -1215,6 +1238,33 @@ mod tests {
         // A settings file from before sampling still loads.
         let s: Settings = serde_json::from_str(r#"{"baseUrl":"http://x/v1","model":"m"}"#).unwrap();
         assert_eq!(s.sampling, p);
+    }
+
+    #[test]
+    fn an_image_goes_as_a_data_url_after_the_text() {
+        let m = user_with_image("What is in it?", "image/jpeg", b"\xff\xd8\xff");
+        assert_eq!(m["role"], "user");
+        assert_eq!(
+            m["content"],
+            json!([
+                { "type": "text", "text": "What is in it?" },
+                { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,/9j/" } },
+            ])
+        );
+    }
+
+    #[test]
+    fn tools_go_only_when_there_are_some() {
+        let p = Sampling::default();
+        let none = body("m", &[], &json!([]), false, 100, &p.considered);
+        assert!(none.get("tools").is_none());
+        let null = body("m", &[], &Json::Null, false, 100, &p.considered);
+        assert!(null.get("tools").is_none());
+        let some = json!([{ "type": "function", "function": { "name": "f" } }]);
+        assert_eq!(
+            body("m", &[], &some, false, 100, &p.considered)["tools"],
+            some
+        );
     }
 
     /// The failure seen live: the plan settled, then a dozen lines said
