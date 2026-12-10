@@ -14,7 +14,7 @@ Versions released, pending and the apps behind: [`runbooks/pending-releases.md`]
 | `rhizome/` | crates.io `rhizome-core`, `rhizome-pom`, `rhizome-pom-tauri`; npm `@preset.nz/pom` | knope versions the workspace together |
 | `preset-docs/` | crates.io `preset-docs` | Oblique (`docs/gen`) takes it from the registry, Shard still by path, `rhizome` feature. Moved out of rhizome 2026-10-14 ([`projects/preset-docs`](../../../guidance/projects/preset-docs/README.md)) |
 | `ux-kit/` | npm `@preset.nz/ux-kit` | its own `playground/` (Tauri, links its siblings; `just check` covers it) |
-| `agent-kit/` | none yet: crate `preset-agent-kit` | The Rust half of [`projects/agent-kit`](../../../guidance/projects/agent-kit/README.md): the local-model client, tool loop and run log lifted from Shard, which is on it by path |
+| `agent-kit/` | none yet: crate `preset-agent-kit` + npm `@preset.nz/agent-kit`, lockstep | The Rust half of [`projects/agent-kit`](../../../guidance/projects/agent-kit/README.md): the local-model client, tool loop and run log lifted from Shard, which is on it by path |
 | `app-kit/` | npm `@preset.nz/app-kit` + crate `preset-app-kit`, lockstep | ux-kit playground by path + link |
 | `math/` | npm `@preset.nz/math` + crate `preset-math`, lockstep | [`design/math.md`](../../../guidance/design/math.md) |
 | `paths/` | none yet: npm `@preset.nz/paths` + crate `preset-paths`, lockstep | Proposed 2026-10-06 ([`design/paths.md`](../../../guidance/design/paths.md)) |
@@ -29,7 +29,7 @@ Versions released, pending and the apps behind: [`runbooks/pending-releases.md`]
 
 **Where shared code lives is decided per case**, not by a second consumer: [family-alignment rule 6](../../../guidance/design/family-alignment.md#rules).
 
-**Dependency direction** between the packages, with a diagram: [`design/desktop-family-stack.md#dependencies`](../../../guidance/design/desktop-family-stack.md#dependencies). It owns it; don't restate it here. ux-kit is the look, app-kit the behaviour (commands, menu sync, undo titles, text-field undo, selection, window restore). Lockstep crate and npm versions: preferences, math, app-kit, paths.
+**Dependency direction** between the packages, with a diagram: [`design/desktop-family-stack.md#dependencies`](../../../guidance/design/desktop-family-stack.md#dependencies). It owns it; don't restate it here. ux-kit is the look, app-kit the behaviour (commands, menu sync, undo titles, text-field undo, selection, window restore). Lockstep crate and npm versions: preferences, math, app-kit, paths, agent-kit.
 
 ## Where the thinking lives
 
@@ -50,7 +50,7 @@ Planning docs live in the guidance repo, not here.
 - **Ship source, not builds.** npm packages export unbuilt TypeScript (`exports` → `src*/index.ts`) and the consumer's Vite/tsc compiles it. Verified by tarball install into a fresh Oblique clone. Adding a `dist/` is a deliberate decision, not a patch.
 - **`just check` in the package is the fast signal. The consumers are the real one.** Before a release, run `just check` in every consumer against the working copy (consumer list: [`package-adoption-audit.md`](../../../guidance/runbooks/package-adoption-audit.md)).
 - **Pre-1.0 versioning:** breaking → minor (`0.1.x → 0.2.0`), anything else → patch. Consumers pin `^0.x.y`.
-- **Lockstep packages (preferences, math, app-kit) keep crate and npm versions together.** One `vX.Y.Z` tag covers both halves; preferences' TS types mirror the serde shape by hand. Versions are bumped by `just release`, never by hand or `sed` ([`publish-npm-package.md`](../../../guidance/runbooks/publish-npm-package.md), step 3).
+- **Lockstep packages (preferences, math, app-kit, agent-kit) keep crate and npm versions together.** One `vX.Y.Z` tag covers both halves; preferences' TS types mirror the serde shape by hand. Versions are bumped by `just release`, never by hand or `sed` ([`publish-npm-package.md`](../../../guidance/runbooks/publish-npm-package.md), step 3).
 - **Peer dependencies stay peers.** React, `@tauri-apps/api`, facets, and the shadcn primitives (resolved through the consumer's `@/components/ui/*` alias; `dev/ui/` holds typed stand-ins for local typechecks only).
 - **Consumers need** `resolve.dedupe: ["react", "react-dom", "@tauri-apps/api", "@preset.nz/facets"]` in Vite, and a Tailwind `@source "../node_modules/@preset.nz/<pkg>/<src dir>"` per package (the renderers' layout classes live in the package source, and Tailwind 4 doesn't scan `node_modules`). Missing it fails silently: the build passes, the panel renders unstyled, `just check` stays green. See each package's README.
 - **A committed link is fine** in a consumer (Georg, 2026-10-12). Use `"link:../../packages/main/<pkg>"` in `package.json` (every app is on pnpm) and `[patch.crates-io] <crate> = { path = "../../packages/main/<pkg>/…" }` for the crate, and name the app in the package's `pending-releases.md` row. A clean clone and CI need the sibling checkouts until the app is back on versions.

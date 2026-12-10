@@ -13,6 +13,7 @@
 [packages.agent-kit]
 versioned_files = [
     "agent-kit/Cargo.toml",
+    "agent-kit/package.json",
     { path = "Cargo.lock", dependency = "preset-agent-kit" },
 ]
 changelog = "agent-kit/CHANGELOG.md"
