@@ -241,19 +241,24 @@ fn pick_lm_studio(listing: &Json, configured: &str, base_url: &str) -> Result<Ch
     }
 }
 
-/// The chat models (`llm`, `vlm`) in oMLX's listing.
-fn omlx_chat_models(listing: &Json) -> impl Iterator<Item = &Json> {
+/// The models of the kinds `kind` accepts in oMLX's listing.
+fn omlx_models(listing: &Json, kind: fn(&str) -> bool) -> impl Iterator<Item = &Json> {
     listing
         .get("models")
         .and_then(Json::as_array)
         .into_iter()
         .flatten()
-        .filter(|m| {
-            matches!(
-                m.get("model_type").and_then(Json::as_str),
-                Some("llm" | "vlm")
-            )
-        })
+        .filter(move |m| m.get("model_type").and_then(Json::as_str).is_some_and(kind))
+}
+
+/// A model type that can chat, in LM Studio's and oMLX's listings alike.
+fn is_chat(t: &str) -> bool {
+    matches!(t, "llm" | "vlm")
+}
+
+/// A model type that embeds: LM Studio says `embeddings`, oMLX `embedding`.
+fn is_embedding(t: &str) -> bool {
+    matches!(t, "embedding" | "embeddings")
 }
 
 fn pick_omlx(listing: &Json, configured: &str, base_url: &str) -> Result<Chosen, String> {
@@ -261,7 +266,7 @@ fn pick_omlx(listing: &Json, configured: &str, base_url: &str) -> Result<Chosen,
     let flag = |m: &Json, k: &str| m.get(k).and_then(Json::as_bool).unwrap_or(false);
     let id = |m: &Json| m.get("id").and_then(Json::as_str).map(str::to_string);
     if is_auto(configured) {
-        return omlx_chat_models(listing)
+        return omlx_models(listing, is_chat)
             .find(|m| flag(m, "loaded"))
             .and_then(id)
             .map(|id| Chosen { id, load: None })
@@ -269,8 +274,8 @@ fn pick_omlx(listing: &Json, configured: &str, base_url: &str) -> Result<Chosen,
                 format!("No model is loaded in oMLX{at}. Pick one in Settings, then ask again.")
             });
     }
-    let Some(model) =
-        omlx_chat_models(listing).find(|m| m.get("id").and_then(Json::as_str) == Some(configured))
+    let Some(model) = omlx_models(listing, is_chat)
+        .find(|m| m.get("id").and_then(Json::as_str) == Some(configured))
     else {
         return Err(format!(
             "oMLX{at} has no model called {configured}. Pick one in Settings, then ask again."
@@ -588,6 +593,21 @@ fn wants_key(status: u16, body: &str) -> bool {
     status == 401 || body.contains("API key required")
 }
 
+/// What a request says when the server answered with an error status: the
+/// server's own message when its body has one, else the body as it is.
+fn refusal(status: u16, text: &str) -> String {
+    let message = serde_json::from_str::<Json>(text)
+        .ok()
+        .and_then(|j| {
+            j.pointer("/error/message")
+                .or_else(|| j.get("error"))
+                .and_then(Json::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| text.to_string());
+    format!("the model answered {status}: {}", message.trim())
+}
+
 /// What a reply says when the server wants a key it wasn't given.
 pub fn key_wanted(base: &str) -> String {
     format!("The server at {base} wants an API key. Add it in Settings, then ask again.")
@@ -665,8 +685,20 @@ pub struct ModelEntry {
 /// state, embeddings left out), oMLX's (`/v1/models/status`) or OpenAI's
 /// (`/v1/models`, ids only).
 pub fn model_entries(listing: &Json) -> Vec<ModelEntry> {
+    entries(listing, is_chat)
+}
+
+/// The embedding models in a listing, for a search-model dropdown: LM
+/// Studio's type `embeddings`, oMLX's `embedding`. An OpenAI listing has no
+/// types, so every model it names is offered, as for chat.
+pub fn embedding_entries(listing: &Json) -> Vec<ModelEntry> {
+    entries(listing, is_embedding)
+}
+
+/// The models of the kinds `kind` accepts, from any of the three listings.
+fn entries(listing: &Json, kind: fn(&str) -> bool) -> Vec<ModelEntry> {
     if listing.get("models").is_some_and(Json::is_array) {
-        return omlx_chat_models(listing)
+        return omlx_models(listing, kind)
             .filter_map(|m| {
                 let id = m.get("id").and_then(Json::as_str)?.to_string();
                 let loaded = m.get("loaded").and_then(Json::as_bool);
@@ -679,10 +711,7 @@ pub fn model_entries(listing: &Json) -> Vec<ModelEntry> {
         .and_then(Json::as_array)
         .into_iter()
         .flatten()
-        .filter(|m| match m.get("type").and_then(Json::as_str) {
-            Some(t) => matches!(t, "llm" | "vlm"),
-            None => true,
-        })
+        .filter(|m| m.get("type").and_then(Json::as_str).is_none_or(kind))
         .filter_map(|m| {
             let id = m.get("id").and_then(Json::as_str)?.to_string();
             let loaded = m.get("state").and_then(Json::as_str).map(|s| s == "loaded");
@@ -695,8 +724,18 @@ impl Http {
     /// The models the server offers: LM Studio's listing, else oMLX's, else
     /// the OpenAI one, else none (the dialog then takes a typed name).
     pub fn models(&self) -> Result<Vec<ModelEntry>, String> {
+        self.entries(model_entries)
+    }
+
+    /// The embedding models the server offers, read the same way as
+    /// [`Http::models`].
+    pub fn embedding_models(&self) -> Result<Vec<ModelEntry>, String> {
+        self.entries(embedding_entries)
+    }
+
+    fn entries(&self, pick: fn(&Json) -> Vec<ModelEntry>) -> Result<Vec<ModelEntry>, String> {
         match self.listing()? {
-            Some(Listing::LmStudio(j) | Listing::Omlx(j)) => return Ok(model_entries(&j)),
+            Some(Listing::LmStudio(j) | Listing::Omlx(j)) => return Ok(pick(&j)),
             None => {}
         }
         let (status, text) = self.get(&format!("{}/models", self.base))?;
@@ -704,8 +743,110 @@ impl Http {
             .contains(&status)
             .then(|| serde_json::from_str::<Json>(&text).ok())
             .flatten();
-        Ok(openai.as_ref().map(model_entries).unwrap_or_default())
+        Ok(openai.as_ref().map(pick).unwrap_or_default())
     }
+
+    /// One vector per text, in the order given, from `POST /embeddings` on
+    /// the same server and key as chat. The first request that names a model
+    /// may wait while the server loads it, so the time allowed is
+    /// [`EMBED_TIMEOUT`], not a listing's five seconds. A reply that doesn't
+    /// hold one vector for each text is an error, never a short list.
+    pub fn embed(&self, model: &str, texts: &[&str]) -> Result<Vec<Vec<f32>>, String> {
+        // Servers refuse an empty `input`; nothing to embed is no vectors.
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let started = Instant::now();
+        let mut request = self
+            .agent
+            .post(&format!("{}/embeddings", self.base))
+            .config()
+            .timeout_global(Some(EMBED_TIMEOUT))
+            .build()
+            .header("Content-Type", "application/json");
+        if let Some(auth) = bearer(&self.key) {
+            request = request.header("Authorization", auth);
+        }
+        let body = json!({ "model": model, "input": texts });
+        let late = || started.elapsed() >= EMBED_TIMEOUT;
+        let timed_out = || {
+            format!(
+                "the server at {} took over {} s to embed; the model may still be loading, so try again",
+                self.base,
+                EMBED_TIMEOUT.as_secs()
+            )
+        };
+        let mut response = request.send(body.to_string()).map_err(|_| {
+            if late() {
+                timed_out()
+            } else {
+                unreachable(&self.base)
+            }
+        })?;
+        let status = response.status().as_u16();
+        // A batch of vectors outgrows ureq's 10 MiB default for a body.
+        let text = response
+            .body_mut()
+            .with_config()
+            .limit(EMBED_REPLY_LIMIT)
+            .read_to_string()
+            .map_err(|e| {
+                if late() {
+                    timed_out()
+                } else {
+                    format!("the embeddings reply broke off: {e}")
+                }
+            })?;
+        if wants_key(status, &text) {
+            return Err(key_wanted(&self.base));
+        }
+        if !(200..300).contains(&status) {
+            return Err(refusal(status, &text));
+        }
+        vectors(&text, texts.len())
+    }
+}
+
+/// How long one embeddings request may take, a model load included.
+pub const EMBED_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The largest embeddings reply read, in bytes: room for a few thousand
+/// 1024-dimension vectors written out as JSON.
+const EMBED_REPLY_LIMIT: u64 = 256 * 1024 * 1024;
+
+/// The vectors of an embeddings reply, put in input order by their `index`.
+fn vectors(text: &str, count: usize) -> Result<Vec<Vec<f32>>, String> {
+    #[derive(Deserialize)]
+    struct Reply {
+        data: Vec<Item>,
+    }
+    #[derive(Deserialize)]
+    struct Item {
+        /// Left out by some servers, which then answer in input order.
+        index: Option<usize>,
+        embedding: Vec<f32>,
+    }
+    let mut reply: Reply = serde_json::from_str(text)
+        .map_err(|e| format!("the embeddings reply couldn't be read: {e}"))?;
+    if reply.data.len() != count {
+        return Err(format!(
+            "the embeddings reply held {} vectors for {count} texts",
+            reply.data.len()
+        ));
+    }
+    for (n, item) in reply.data.iter_mut().enumerate() {
+        item.index.get_or_insert(n);
+    }
+    reply.data.sort_by_key(|i| i.index);
+    if !reply
+        .data
+        .iter()
+        .enumerate()
+        .all(|(n, i)| i.index == Some(n))
+    {
+        return Err("the embeddings reply numbered its vectors wrongly".to_string());
+    }
+    Ok(reply.data.into_iter().map(|i| i.embedding).collect())
 }
 
 /// What a reply says when no server answers at the configured address.
@@ -755,20 +896,7 @@ impl Model for Http {
             if wants_key(status.as_u16(), &text) {
                 return Err(Failure::Http(key_wanted(&self.base)));
             }
-            let message = serde_json::from_str::<Json>(&text)
-                .ok()
-                .and_then(|j| {
-                    j.pointer("/error/message")
-                        .or_else(|| j.get("error"))
-                        .and_then(Json::as_str)
-                        .map(str::to_string)
-                })
-                .unwrap_or(text);
-            return Err(Failure::Http(format!(
-                "the model answered {}: {}",
-                status.as_u16(),
-                message.trim()
-            )));
+            return Err(Failure::Http(refusal(status.as_u16(), &text)));
         }
         let mut stream = Stream::default();
         let (mut thinking, mut saying) = (Watch::default(), Watch::default());
@@ -1056,8 +1184,8 @@ mod tests {
         assert_eq!(s.api_key, "");
     }
 
-    /// Serves one canned response per connection and records each request's
-    /// head, so what the client actually sent can be read.
+    /// Serves one canned response per connection and records each request,
+    /// head and body, so what the client actually sent can be read.
     fn serve(
         status: &str,
         body: &'static str,
@@ -1071,9 +1199,32 @@ mod tests {
             let mut heads = Vec::new();
             for _ in 0..times {
                 let (mut conn, _) = listener.accept().unwrap();
+                // A request that never finishes fails the test, not hangs it.
+                conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                // The whole request, body too: answering before it has all
+                // arrived can reset the connection under the client's send.
+                let mut got = Vec::new();
                 let mut buf = [0u8; 4096];
-                let n = conn.read(&mut buf).unwrap();
-                heads.push(String::from_utf8_lossy(&buf[..n]).to_lowercase());
+                loop {
+                    let n = conn.read(&mut buf).unwrap();
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).to_lowercase();
+                    let Some(end) = text.find("\r\n\r\n") else {
+                        if n == 0 {
+                            break;
+                        }
+                        continue;
+                    };
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length:"))
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if n == 0 || got.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                heads.push(String::from_utf8_lossy(&got).to_lowercase());
                 let _ = write!(
                     conn,
                     "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -1083,6 +1234,169 @@ mod tests {
             heads
         });
         (base, handle)
+    }
+
+    #[test]
+    fn embed_sends_the_texts_and_returns_vectors_in_input_order() {
+        // Out of order on purpose: the index decides.
+        const REPLY: &str = r#"{"object":"list","data":[
+            {"object":"embedding","index":1,"embedding":[0.5,0.25]},
+            {"object":"embedding","index":0,"embedding":[1.0,-1.0]}],"model":"e"}"#;
+        let (base, served) = serve("200 OK", REPLY, 1);
+        let http = Http::new(&Settings {
+            base_url: base,
+            api_key: "sk-e".into(),
+            ..Settings::default()
+        });
+        let v = http.embed("e", &["dolphins", "boat"]).unwrap();
+        assert_eq!(v, vec![vec![1.0, -1.0], vec![0.5, 0.25]]);
+        let head = &served.join().unwrap()[0];
+        assert!(head.starts_with("post /v1/embeddings "), "{head}");
+        assert!(head.contains("authorization: bearer sk-e"));
+        assert!(head.contains(r#""input":["dolphins","boat"]"#), "{head}");
+    }
+
+    #[test]
+    fn an_embeddings_reply_short_of_vectors_is_an_error() {
+        let one = r#"{"data":[{"index":0,"embedding":[1.0]}]}"#;
+        assert_eq!(
+            vectors(one, 2).unwrap_err(),
+            "the embeddings reply held 1 vectors for 2 texts"
+        );
+        let twice = r#"{"data":[{"index":0,"embedding":[1.0]},{"index":0,"embedding":[2.0]}]}"#;
+        assert_eq!(
+            vectors(twice, 2).unwrap_err(),
+            "the embeddings reply numbered its vectors wrongly"
+        );
+        // Without indexes, the order given is the input order.
+        let bare = r#"{"data":[{"embedding":[1.0]},{"embedding":[2.0]}]}"#;
+        assert_eq!(vectors(bare, 2).unwrap(), vec![vec![1.0], vec![2.0]]);
+        assert!(vectors("not json", 1).is_err());
+    }
+
+    #[test]
+    fn an_embeddings_refusal_gives_the_server_message() {
+        const ERR: &str = r#"{"error":{"message":"model 'x' is not an embedding model"}}"#;
+        let (base, served) = serve("400 Bad Request", ERR, 1);
+        let http = Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        });
+        assert_eq!(
+            http.embed("x", &["a"]).unwrap_err(),
+            "the model answered 400: model 'x' is not an embedding model"
+        );
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn embedding_nothing_asks_nothing() {
+        // No server at all: an empty batch never reaches it.
+        let http = Http::new(&Settings {
+            base_url: "http://127.0.0.1:9/v1".into(),
+            ..Settings::default()
+        });
+        assert_eq!(http.embed("e", &[]).unwrap(), Vec::<Vec<f32>>::new());
+    }
+
+    #[test]
+    fn embed_says_when_the_server_wants_a_key() {
+        const REFUSAL: &str = r#"{"error":{"message":"API key required"}}"#;
+        let (base, served) = serve("401 Unauthorized", REFUSAL, 1);
+        let http = Http::new(&Settings {
+            base_url: base.clone(),
+            ..Settings::default()
+        });
+        assert_eq!(http.embed("e", &["a"]).unwrap_err(), key_wanted(&base));
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn the_server_lists_its_embedding_models() {
+        // LM Studio's listing answers the first request.
+        const LM: &str = r#"{"data":[
+            {"id":"chat","type":"llm","state":"loaded"},
+            {"id":"embed","type":"embeddings","state":"loaded"}]}"#;
+        let (base, served) = serve("200 OK", LM, 1);
+        let http = Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        });
+        let want = vec![ModelEntry {
+            id: "embed".into(),
+            loaded: Some(true),
+        }];
+        assert_eq!(http.embedding_models().unwrap(), want);
+        served.join().unwrap();
+        // A plain OpenAI server: neither listing parses, then `/models` does.
+        const OPENAI: &str = r#"{"object":"list","data":[{"id":"embed"}]}"#;
+        const NONE: &str = r#"{"detail":"not found"}"#;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            for body in [NONE, NONE, OPENAI] {
+                let (mut conn, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let _ = conn.read(&mut buf).unwrap();
+                let status = if body == NONE {
+                    "404 Not Found"
+                } else {
+                    "200 OK"
+                };
+                let _ = write!(
+                    conn,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        let http = Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        });
+        let want = vec![ModelEntry {
+            id: "embed".into(),
+            loaded: None,
+        }];
+        assert_eq!(http.embedding_models().unwrap(), want);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn the_search_dropdown_lists_only_embedding_models() {
+        let lm = json!({ "data": [
+            { "id": "qwen3-vl-8b", "type": "vlm", "state": "loaded" },
+            { "id": "text-embedding-qwen3-embedding-0.6b", "type": "embeddings", "state": "not-loaded" },
+        ]});
+        assert_eq!(
+            embedding_entries(&lm),
+            vec![ModelEntry {
+                id: "text-embedding-qwen3-embedding-0.6b".into(),
+                loaded: Some(false)
+            }]
+        );
+        let omlx = json!({ "models": [
+            { "id": "chat", "loaded": true, "model_type": "llm" },
+            { "id": "embed", "loaded": true, "model_type": "embedding" },
+        ]});
+        assert_eq!(
+            embedding_entries(&omlx),
+            vec![ModelEntry {
+                id: "embed".into(),
+                loaded: Some(true)
+            }]
+        );
+        assert_eq!(
+            model_entries(&omlx),
+            vec![ModelEntry {
+                id: "chat".into(),
+                loaded: Some(true)
+            }]
+        );
+        // A plain OpenAI listing has no types: every model is offered.
+        let openai = json!({ "data": [{ "id": "a" }, { "id": "b" }] });
+        assert_eq!(embedding_entries(&openai).len(), 2);
     }
 
     #[test]
