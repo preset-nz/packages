@@ -14,4 +14,26 @@ Four modules:
 preset-agent-kit = "0.2"
 ```
 
+## `@preset.nz/agent-kit` (npm)
+
+The Settings half, in `src-ts/`: the fields an app puts in its Settings to say where the model is. It ships as unbuilt TypeScript, like the other packages here, and shares the crate's version.
+
+- `AgentFields`: Server (the crate's known servers plus Other… with a typed address), API key (password input, saved on blur or Enter), Model (a dropdown of what the server lists, a typed input when it lists nothing). Takes an `AgentApi`, so the package holds no Tauri command names.
+- `ServerSelect`, `ModelSelect`: the dropdowns on their own. `ModelSelect` takes `models` and `value`, so an app mounts it again for a second model (a search model from the embedding models).
+- `AUTO`, `OTHER`, `modelFromPick`, `serverFromPick`, `serverShown`: the pick rules, which never save `"null"`.
+- Types `AgentSettings`, `ModelEntry`, `KnownServer`, `AgentApi`: they mirror the crate's `Settings`, `ModelEntry` and `KNOWN_SERVERS`; the camelCase serde is the wire.
+
+```ts
+const api: AgentApi = {
+  servers: () => invoke("agent_servers"),
+  models: (baseUrl, apiKey) => invoke("agent_models", { baseUrl, apiKey }),
+  settings: () => invoke("agent_settings"),
+  setSettings: (settings) => invoke("set_agent_settings", { settings }),
+}
+
+<AgentFields api={api} open={open} onError={showError} />
+```
+
+Keep `api` and `onError` stable between renders (module scope or `useMemo`): the fields read again when either changes. Peers: `react` and `@preset.nz/ux-kit` (the `Select` and `Input`). The consumer adds a Tailwind `@source "../node_modules/@preset.nz/agent-kit/src-ts"`. The chat panel and the run events stay in the app.
+
 MIT. Part of [preset-nz/packages](https://github.com/preset-nz/packages).

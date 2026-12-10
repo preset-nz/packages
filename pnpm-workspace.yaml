@@ -1,5 +1,6 @@
 # pnpm 10+ reads settings from here, not .npmrc.
 packages:
+  - agent-kit
   - app-kit
   - facets
   - facets/playground
