@@ -1,6 +1,7 @@
 import { createContext, useContext, useId, useMemo, useState } from "react"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { isEmptyField } from "./empty"
 import {
   HELP_ROW,
   LABEL_WIDTH_VAR,
@@ -42,6 +43,15 @@ interface PropertyPanelProps {
   selection: unknown
   ctx: ScopeContext
   readOnly?: boolean
+  /**
+   * Hide the rows that hold nothing: every value `isEmptyValue` calls empty (null, `""`, a
+   * non-finite number, an empty array). A group left with no rows goes too, header and all, and
+   * so does a page or an Advanced row. A mixed multi-selection stays: the host's `read` returns
+   * a non-empty value for it. Only a row that can't be edited hides (the panel is `readOnly`, the
+   * scope has no `write`, or the field is `readOnly`): an empty field you can edit is the only way
+   * to fill it in. Default `false`.
+   */
+  hideEmpty?: boolean
   emptyState?: React.ReactNode
   /** Defaults to `"inspector"`, every field. See `PanelView`. */
   view?: PanelView
@@ -143,11 +153,30 @@ export function promotedFields(schema: PropertySchema, view: PanelView): FieldDe
     .filter((f) => showsIn(f, view))
 }
 
-/** A group's rows kept to one view: fields filtered, empty rows dropped. */
-function rowsIn(rows: Row[], view: PanelView): FieldDef[][] {
+/** Whether a field is left out of the panel: `hideEmpty` is on, the panel is read-only, and it holds nothing. */
+type Hidden = (field: FieldDef) => boolean
+
+const isReadOnlyField = (f: FieldDef) => "readOnly" in f && f.readOnly === true
+
+/** A group's rows kept to one view: fields filtered, empty rows dropped. `hidden` drops fields too. */
+function rowsIn(rows: Row[], view: PanelView, hidden?: Hidden): FieldDef[][] {
   return rows
-    .map((row) => (Array.isArray(row) ? row : [row]).filter((f) => showsIn(f, view)))
+    .map((row) =>
+      (Array.isArray(row) ? row : [row]).filter((f) => showsIn(f, view) && !hidden?.(f)),
+    )
     .filter((fields) => fields.length > 0)
+}
+
+const holdsValue = (f: FieldDef) => "path" in f && f.path !== undefined
+
+/**
+ * Whether `hidden` empties a group: it has a field with a value in the view and none is left.
+ * A group of only separators and labels isn't touched.
+ */
+function groupHidden(g: PropertyGroupDef, hidden: Hidden | undefined): boolean {
+  if (!hidden) return false
+  const before = rowsIn(g.rows, "inspector").flat().filter(holdsValue)
+  return before.length > 0 && !before.some((f) => !hidden(f))
 }
 
 export function PropertyPanel(props: PropertyPanelProps) {
@@ -176,6 +205,7 @@ function PanelBody({
   selection,
   ctx,
   readOnly = false,
+  hideEmpty = false,
   emptyState,
   view = "inspector",
   title,
@@ -229,6 +259,11 @@ function PanelBody({
             refuse(path, out.error, at)
           }
         }
+  const hidden: Hidden | undefined = hideEmpty
+    ? (f) =>
+        (!onChange || isReadOnlyField(f)) &&
+        isEmptyField(f, "path" in f ? values[f.path as string] : undefined)
+    : undefined
   const wrap = (node: React.ReactNode) => (
     <RefusalContext.Provider value={refused}>{node}</RefusalContext.Provider>
   )
@@ -237,7 +272,7 @@ function PanelBody({
   // The host draws the title bar that folds it. Nothing when nothing is
   // promoted.
   if (view === "collapsed") {
-    const fields = promotedFields(scope.schema, "collapsed")
+    const fields = promotedFields(scope.schema, "collapsed").filter((f) => !hidden?.(f))
     if (fields.length === 0) return null
     return wrap(
       <div className="px-3 py-2">
@@ -249,7 +284,7 @@ function PanelBody({
   // Card: an optional heading, then the fields promoted to it, with no group
   // chrome.
   if (view === "card") {
-    const rows = scope.schema.groups.flatMap((g) => rowsIn(g.rows, "card"))
+    const rows = scope.schema.groups.flatMap((g) => rowsIn(g.rows, "card", hidden))
     const heading = title ?? scope.schema.title
     if (rows.length === 0 && !heading) return null
     return wrap(
@@ -281,6 +316,7 @@ function PanelBody({
           ctx={ctx}
           onChange={onChange}
           changed={changed}
+          hidden={hidden}
           {...pageProps}
         />
       </div>
@@ -304,6 +340,7 @@ function Inspector({
   ctx,
   onChange,
   changed,
+  hidden,
   page,
   onPageChange,
   advancedOpen,
@@ -314,8 +351,14 @@ function Inspector({
   ctx: ScopeContext
   onChange?: (path: string, val: unknown) => void
   changed: ReadonlySet<string>
+  hidden?: Hidden
 }) {
-  const pages = pagesOf(schema)
+  const declared = pagesOf(schema)
+  // A page whose groups are all hidden loses its tab, unless that would leave none.
+  const shown = hidden
+    ? declared.filter((p) => ![...p.groups, ...p.advanced].every((g) => groupHidden(g, hidden)))
+    : declared
+  const pages = shown.length > 0 ? shown : declared.slice(0, 1)
   const [ownPage, setOwnPage] = useState<string>()
   const [ownAdvanced, setOwnAdvanced] = useState<readonly string[]>([])
   // Groups folded the other way from their `defaultCollapsed`, so a group
@@ -348,6 +391,7 @@ function Inspector({
       ctx={ctx}
       onChange={onChange}
       changed={changed}
+      hidden={hidden}
       flipped={flipped}
       onFlip={flip}
       advancedOpen={open.includes(p.id)}
@@ -388,6 +432,7 @@ function PageBody({
   ctx,
   onChange,
   changed,
+  hidden,
   flipped,
   onFlip,
   advancedOpen,
@@ -398,6 +443,7 @@ function PageBody({
   ctx: ScopeContext
   onChange?: (path: string, val: unknown) => void
   changed: ReadonlySet<string>
+  hidden?: Hidden
   flipped: ReadonlySet<string>
   onFlip: (id: string) => void
   advancedOpen: boolean
@@ -412,12 +458,14 @@ function PageBody({
       ctx={ctx}
       onChange={onChange}
       changed={changed}
+      hidden={hidden}
       flipped={flipped.has(g.id)}
       onFlip={() => onFlip(g.id)}
       isLast={isLast}
     />
   )
-  const { groups, advanced } = page
+  const groups = page.groups.filter((g) => !groupHidden(g, hidden))
+  const advanced = page.advanced.filter((g) => !groupHidden(g, hidden))
   return (
     <>
       {groups.map((g, idx) => group(g, idx === groups.length - 1 && advanced.length === 0))}
@@ -512,6 +560,7 @@ function PropertyGroup({
   ctx,
   onChange,
   changed,
+  hidden,
   flipped,
   onFlip,
   isLast,
@@ -521,6 +570,7 @@ function PropertyGroup({
   ctx: ScopeContext
   onChange?: (path: string, val: unknown) => void
   changed: ReadonlySet<string>
+  hidden?: Hidden
   /** Folded the other way from `defaultCollapsed`. */
   flipped: boolean
   onFlip: () => void
@@ -533,7 +583,8 @@ function PropertyGroup({
   const bodyId = useId()
   const layout = useLabelLayout()
   // A closed group keeps its "collapsed" fields, as compact rows under its title.
-  const headerFields = collapsible && collapsed ? rowsIn(group.rows, "collapsed").flat() : []
+  const headerFields =
+    collapsible && collapsed ? rowsIn(group.rows, "collapsed", hidden).flat() : []
 
   return (
     <section className="flex flex-col gap-3 px-3 py-3">
@@ -565,7 +616,7 @@ function PropertyGroup({
         className={`flex flex-col ${rowGap(layout)}`}
       >
         <Rows
-          rows={rowsIn(group.rows, "inspector")}
+          rows={rowsIn(group.rows, "inspector", hidden)}
           values={values}
           ctx={ctx}
           onChange={onChange}
@@ -663,15 +714,19 @@ function FieldSlot({
 
   // Display-only kinds (separator, label) have no path: no value, no writes.
   const path = "path" in field ? field.path : undefined
+  // A read-only field takes no change handler, so its renderer draws it as plain text.
+  const editable = !isReadOnlyField(field)
   const refusal = path === undefined ? undefined : refusals[path]
   const control = renderer({
     field,
     value: path === undefined ? undefined : values[path],
     disabled,
-    onChange: onChange && path !== undefined ? (val) => onChange(path, val) : undefined,
-    onGestureBegin: gesture && path !== undefined ? () => gesture.begin(path) : undefined,
-    onGestureEnd: gesture && path !== undefined ? () => gesture.end(path) : undefined,
-    onGestureCancel: gesture && path !== undefined ? () => gesture.cancel(path) : undefined,
+    onChange: editable && onChange && path !== undefined ? (val) => onChange(path, val) : undefined,
+    onGestureBegin:
+      editable && gesture && path !== undefined ? () => gesture.begin(path) : undefined,
+    onGestureEnd: editable && gesture && path !== undefined ? () => gesture.end(path) : undefined,
+    onGestureCancel:
+      editable && gesture && path !== undefined ? () => gesture.cancel(path) : undefined,
     error: refusal && Object.is(refusal.at, values[path as string]) ? refusal.message : undefined,
     ctx,
     view,

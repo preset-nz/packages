@@ -111,6 +111,7 @@ registerScope("layer", {
 
 - **`read` is memoised on `selection` identity.** Pass a new selection object when the values change; mutating in place shows stale values.
 - **Read-only** (no `write`, or `readOnly` on the panel): renderers get no `onChange` and draw the value as plain text. Disabled controls are only for `disabledWhen`.
+- **`hideEmpty`** (panel prop, default off) drops rows whose value is empty (`null`, `undefined`, `""`, non-finite number, empty array; `0` and `false` are values), and any group, page tab or Advanced row left with none. It hides only rows that can't be edited (read-only panel, scope without `write`, or a field with `readOnly: true`, which draws as plain text even with `write`): an editable empty field stays so it can be filled. For a multi-selection, return a non-empty value from `read` when any item has one. `isEmptyValue` and `isEmptyField` are exported.
 - **`ctx` is the host's.** The package passes it through untouched to `read`, `write`, renderers and `optionsProvider`.
 - **Keep schemas serialisable.** No closures in a field except `optionsProvider`.
 
