@@ -327,15 +327,22 @@ pub struct Turn {
 }
 
 /// Why a turn ended before its answer did.
+///
+/// Non-exhaustive: a consumer matches with a catch-all, so a reason added
+/// later doesn't break it.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Failure {
     Cancelled,
     /// The reply's wall-clock budget ran out.
     Time,
     /// The model's own text was going round in circles (`Watch`).
     Looping,
-    /// The server couldn't be reached or answered with an error.
+    /// The server answered with an error, or the reply broke off.
     Http(String),
+    /// The connection itself failed: nothing is listening at the address, so
+    /// "start the server" is the fix, not a change of settings.
+    Unreachable(String),
 }
 
 /// What answers a turn: the server, or a script in a test.
@@ -972,7 +979,7 @@ impl Model for Http {
             if late() {
                 Failure::Time
             } else {
-                Failure::Http(format!("couldn't reach the model at {}: {e}", self.url))
+                Failure::Unreachable(format!("couldn't reach the model at {}: {e}", self.url))
             }
         })?;
         let status = response.status();
@@ -1605,6 +1612,48 @@ mod tests {
             .unwrap_err();
         assert_eq!(err, Failure::Http(key_wanted(&base)));
         served.join().unwrap();
+        // A refusal is `Http`, never `Unreachable`.
+        let (base, served) = serve("500 Internal Server Error", REFUSAL, 1);
+        let mut http = Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        });
+        let err = http
+            .turn(
+                &json!({}),
+                Instant::now() + Duration::from_secs(5),
+                &AtomicBool::new(false),
+                &mut |_| {},
+            )
+            .unwrap_err();
+        assert!(matches!(err, Failure::Http(_)), "{err:?}");
+        served.join().unwrap();
+        // A closed port is `Unreachable`, with the message it always had.
+        let closed = {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            format!("http://{}/v1", l.local_addr().unwrap())
+        };
+        let mut http = Http::new(&Settings {
+            base_url: closed.clone(),
+            ..Settings::default()
+        });
+        let err = http
+            .turn(
+                &json!({}),
+                Instant::now() + Duration::from_secs(5),
+                &AtomicBool::new(false),
+                &mut |_| {},
+            )
+            .unwrap_err();
+        match err {
+            Failure::Unreachable(m) => {
+                assert!(
+                    m.starts_with(&format!("couldn't reach the model at {closed}")),
+                    "{m}"
+                )
+            }
+            other => panic!("{other:?}"),
+        }
         // With a key: the header is sent, on a listing and on chat.
         let (base, served) = serve("401 Unauthorized", REFUSAL, 2);
         let http = Http::new(&Settings {

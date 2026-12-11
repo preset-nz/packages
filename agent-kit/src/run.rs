@@ -253,7 +253,7 @@ pub fn reply(
             Ok(t) => t,
             Err(Failure::Cancelled) => return End::Stopped(Reason::Cancelled),
             Err(Failure::Time) => return End::Stopped(Reason::Time),
-            Err(Failure::Http(m)) => return End::Failed(m),
+            Err(Failure::Http(m) | Failure::Unreachable(m)) => return End::Failed(m),
             Err(Failure::Looping) if quick => return End::Stopped(Reason::Looping),
             Err(Failure::Looping) => {
                 quick = true;

@@ -14,20 +14,25 @@ export function ModelSelect({
   models,
   value,
   onPick,
+  allowLoaded = true,
+  placeholder = "Choose a model",
 }: {
   id?: string
   models: ModelEntry[]
   value: string
   onPick: (model: string) => void
+  allowLoaded?: boolean
+  placeholder?: string
 }) {
   const label = (m: ModelEntry) => (m.loaded === false ? `${m.id} (not loaded)` : m.id)
   const items: Record<string, string> = {
-    [AUTO]: "Whatever is loaded",
+    ...(allowLoaded ? { [AUTO]: "Whatever is loaded" } : {}),
     ...Object.fromEntries(models.map((m) => [m.id, label(m)])),
   }
-  const current = value.trim() === "" || value.trim().toLowerCase() === AUTO ? AUTO : value
+  const unset = value.trim() === "" || value.trim().toLowerCase() === AUTO
+  const current = unset ? (allowLoaded ? AUTO : null) : value
   // A saved model the server no longer lists still shows, rather than a blank.
-  if (!(current in items)) items[current] = `${current} (not listed)`
+  if (current !== null && !(current in items)) items[current] = `${current} (not listed)`
   return (
     <Select
       items={items}
@@ -38,7 +43,7 @@ export function ModelSelect({
       }}
     >
       <SelectTrigger id={id} size="sm" className="w-full text-xs">
-        <SelectValue />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {Object.entries(items).map(([v, l]) => (
