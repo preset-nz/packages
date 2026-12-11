@@ -1,6 +1,6 @@
 {
   "name": "@preset.nz/agent-kit",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "packageManager": "pnpm@12.25.1",
   "description": "The Settings fields for a local model: a server dropdown, an API key and a model picker, over the preset-agent-kit Rust crate.",
   "license": "MIT",
