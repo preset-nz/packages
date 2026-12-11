@@ -19,7 +19,7 @@ preset-agent-kit = "0.2"
 The Settings half, in `src-ts/`: the fields an app puts in its Settings to say where the model is. It ships as unbuilt TypeScript, like the other packages here, and shares the crate's version.
 
 - `AgentFields`: Server (the crate's known servers plus Other… with a typed address), API key (password input, saved on blur or Enter), Model (a dropdown of what the server lists, a typed input when it lists nothing). Takes an `AgentApi`, so the package holds no Tauri command names.
-- `ServerSelect`, `ModelSelect`: the dropdowns on their own. `ModelSelect` takes `models` and `value`, so an app mounts it again for a second model (a search model from the embedding models).
+- `ServerSelect`, `ModelSelect`: the dropdowns on their own. `ModelSelect` takes `models` and `value`, so an app mounts it again for a second model (a search model from the embedding models). `allowLoaded` (default true) offers "Whatever is loaded", which saves an empty model; an app where empty means "not set" passes false, and an empty model then shows the `placeholder` (default "Choose a model"). `AgentFields` takes `allowLoaded` too and passes it on.
 - `AUTO`, `OTHER`, `modelFromPick`, `serverFromPick`, `serverShown`: the pick rules, which never save `"null"`.
 - Types `AgentSettings`, `ModelEntry`, `KnownServer`, `AgentApi`: they mirror the crate's `Settings`, `ModelEntry` and `KNOWN_SERVERS`; the camelCase serde is the wire.
 

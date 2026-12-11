@@ -118,3 +118,31 @@ describe("AgentFields", () => {
     await waitFor(() => expect(onError).toHaveBeenCalledWith("Error: no settings"))
   })
 })
+
+describe("allowLoaded", () => {
+  const models: ModelEntry[] = [{ id: "qwen", loaded: true }]
+
+  it("offers Whatever is loaded by default", async () => {
+    const { api } = fakeApi(base, models)
+    render(<AgentFields api={api} onError={() => {}} />)
+    fireEvent.click(await triggerFor("Model"))
+    expect(await screen.findByRole("option", { name: "Whatever is loaded" })).toBeTruthy()
+  })
+
+  it("drops it when false, and shows the placeholder for an empty model", async () => {
+    const { api } = fakeApi(base, models)
+    render(<AgentFields api={api} onError={() => {}} allowLoaded={false} />)
+    const trigger = await triggerFor("Model")
+    expect(trigger.textContent).toContain("Choose a model")
+    fireEvent.click(trigger)
+    expect(await screen.findByRole("option", { name: "qwen" })).toBeTruthy()
+    expect(screen.queryByRole("option", { name: "Whatever is loaded" })).toBeNull()
+  })
+
+  it("still shows a saved model when false", async () => {
+    const { api } = fakeApi({ ...base, model: "qwen" }, models)
+    render(<AgentFields api={api} onError={() => {}} allowLoaded={false} />)
+    const trigger = await triggerFor("Model")
+    expect(trigger.textContent).toContain("qwen")
+  })
+})

@@ -16,11 +16,14 @@ export function AgentFields({
   api,
   open = true,
   onError,
+  allowLoaded = true,
 }: {
   api: AgentApi
   /** False while the surface holding the fields is closed; it reads again on opening. */
   open?: boolean
   onError: (message: string) => void
+  /** False drops "Whatever is loaded" from the Model field, for an app where an empty model means "not set". */
+  allowLoaded?: boolean
 }) {
   const [saved, setSaved] = useState<AgentSettings | null>(null)
   const [baseUrl, setBaseUrl] = useState("")
@@ -154,6 +157,7 @@ export function AgentFields({
             id={modelId}
             models={models}
             value={model}
+            allowLoaded={allowLoaded}
             onPick={(m) => {
               setModel(m)
               save({
@@ -167,7 +171,7 @@ export function AgentFields({
           <Input
             id={modelId}
             value={model}
-            placeholder="Whatever is loaded"
+            placeholder={allowLoaded ? "Whatever is loaded" : "Choose a model"}
             onChange={(e) => setModel(e.target.value)}
             onBlur={commit}
             onKeyDown={onEnter}
