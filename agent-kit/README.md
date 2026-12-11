@@ -11,7 +11,7 @@ Four modules:
 
 ```toml
 [dependencies]
-preset-agent-kit = "0.2"
+preset-agent-kit = "0.3"
 ```
 
 ## `@preset.nz/agent-kit` (npm)
