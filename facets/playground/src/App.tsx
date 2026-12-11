@@ -62,6 +62,7 @@ export function App() {
   const [schemaText, setSchemaText] = useState(initial.schemaText ?? pretty(DEFAULT_STARTER.schema))
   const [valueText, setValueText] = useState(initial.valueText ?? pretty(DEFAULT_STARTER.values))
   const [readOnly, setReadOnly] = useState(initial.readOnly ?? false)
+  const [hideEmpty, setHideEmpty] = useState(false)
   // The toggle picks inspector or card; folding is a click on the
   // inspector's title bar. An older save may hold "collapsed".
   const [view, setView] = useState<TopView>(initial.view === "card" ? "card" : "inspector")
@@ -437,6 +438,10 @@ export function App() {
               Read-only
             </Label>
             <Label className="text-xs text-muted-foreground">
+              <Checkbox checked={hideEmpty} onCheckedChange={(c) => setHideEmpty(Boolean(c))} />
+              Hide empty
+            </Label>
+            <Label className="text-xs text-muted-foreground">
               <Checkbox checked={showLog} onCheckedChange={(c) => setShowLog(Boolean(c))} />
               Write log
             </Label>
@@ -488,6 +493,7 @@ export function App() {
               schemaText={schemaText}
               values={lastValues}
               readOnly={readOnly}
+              hideEmpty={hideEmpty}
               page={page}
               onPage={setPage}
             />
@@ -540,6 +546,7 @@ function ViewPreview({
   schemaText,
   values,
   readOnly,
+  hideEmpty,
   page,
   onPage,
 }: {
@@ -550,6 +557,7 @@ function ViewPreview({
   schemaText: string
   values: Record<string, unknown>
   readOnly: boolean
+  hideEmpty: boolean
   page: string | undefined
   onPage: (page: string) => void
 }) {
@@ -560,6 +568,7 @@ function ViewPreview({
         selection={values}
         ctx={null}
         readOnly={readOnly}
+        hideEmpty={hideEmpty}
         view={v}
         page={page}
         onPageChange={onPage}

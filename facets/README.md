@@ -218,7 +218,7 @@ Built-ins register through the same call you would use, with no special casing.
 
 **`PropertyPanel`** — looks up the scope, calls `read`, walks the groups, hands
 each field to its renderer. Props: `scopeKey`, `selection`, `ctx`, plus optional
-`readOnly`, `emptyState`, `view`, `title` (see [Views](#views-inspector-card-collapsed)),
+`readOnly`, `hideEmpty` (see [Read-only](#read-only)), `emptyState`, `view`, `title` (see [Views](#views-inspector-card-collapsed)),
 `labelLayout` and `labelWidth` (see [Label layout](#label-layout)), and `page`,
 `onPageChange`, `advancedOpen` and `onAdvancedOpenChange` (see
 [Pages and advanced groups](#pages-and-advanced-groups)).
@@ -501,6 +501,33 @@ Omit `write`, or pass `readOnly`, and no change handler reaches the renderers.
 They then render the **formatted value as text**, not a disabled input. A
 disabled `<input value="1024">` reads as broken; a plain `1024` reads as
 information. Empty values render as an em dash.
+
+### Hiding empty rows
+
+A field's own `readOnly: true` draws it as plain text even when the scope has
+`write`. `hideEmpty` on `PropertyPanel` leaves out the rows that would show only an em
+dash. It is a panel prop, not a schema flag: the schema is data shared by every
+panel that draws it, and whether a given panel wants the blanks is that panel's
+call, like `readOnly` and `labelLayout`. It defaults to `false`.
+
+A value is empty when it is `null`, `undefined`, `""`, a number that isn't
+finite, or an array whose every element is empty (`[]` too). `0` and `false` are
+values. The renderers and `hideEmpty` share one test, exported as
+`isEmptyValue(value)` and `isEmptyField(field, value)` (a number field holding
+`"abc"` is empty; the legacy file `{ name: "" }` too).
+
+- **A group with no rows left goes whole**, title included; so do a page's tab
+  and the Advanced row when all their groups go. A group of only separators and
+  labels stays.
+- **A mixed multi-selection stays.** Your `read` returns one value per path, so
+  for several items return something non-empty when any has a value (a marker, or
+  an array like `[3, null]`). Return an empty value only when all are empty.
+- **Only a row that can't be edited hides**: the panel is `readOnly`, the scope
+  has no `write`, or the field has `readOnly: true`. An editable empty field is
+  the only way to fill it in, so it stays. Set `readOnly` on the fields that are
+  never editable (a camera's make) and `hideEmpty` drops them while the
+  editable ones stay, even in a panel with `write`.
+- Applies to the inspector, card and collapsed views.
 
 Disabled controls are reserved for `disabledWhen`, which is a condition inside
 an otherwise editable panel:

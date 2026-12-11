@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Slider } from "@/components/ui/slider"
+import { isEmptyField, numberOf } from "./empty"
 import { filtersOf, useFileHandlers, useMissing, useRecent } from "./file-handlers"
 import { COLUMN_ROW, NUMBER_WIDTH, NUMBER_WIDTH_INSIDE, useLabelLayout } from "./layout"
 import { registerFieldRenderer } from "./registry"
@@ -204,9 +205,8 @@ const NumberRenderer: FieldRenderer<NumberFieldDef> = ({
   onGestureCancel,
 }) => {
   const layout = useLabelLayout()
-  const num =
-    typeof value === "number" ? value : value != null && value !== "" ? Number(value) : null
-  const finite = num != null && Number.isFinite(num)
+  const num = numberOf(value)
+  const finite = Number.isFinite(num)
   const label = field.label ?? field.id
   if (!onChange) {
     return (
@@ -301,7 +301,7 @@ const SliderRenderer: FieldRenderer<SliderFieldDef> = ({
           )}
         </div>
       ) : (
-        <ReadOnlyText>{Number.isFinite(num) ? num.toLocaleString() : <Empty />}</ReadOnlyText>
+        <ReadOnlyText>{isEmptyField(field, value) ? <Empty /> : num.toLocaleString()}</ReadOnlyText>
       )}
     </FieldShell>
   )

@@ -429,6 +429,10 @@
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
         },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
+        },
         "path": {
           "type": "string",
           "description": "A key into the record the scope's read() returns. A flat lookup, not a nested traversal: \"transform.x\" is one key."
@@ -465,6 +469,10 @@
         "help": {
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
         },
         "path": {
           "type": "string",
@@ -506,6 +514,10 @@
         "help": {
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
         },
         "path": {
           "type": "string",
@@ -560,6 +572,10 @@
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
         },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
+        },
         "path": {
           "type": "string",
           "description": "A key into the record the scope's read() returns. A flat lookup, not a nested traversal: \"transform.x\" is one key."
@@ -605,6 +621,10 @@
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
         },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
+        },
         "path": {
           "type": "string",
           "description": "A key into the record the scope's read() returns. A flat lookup, not a nested traversal: \"transform.x\" is one key."
@@ -644,6 +664,10 @@
         "help": {
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
         },
         "path": {
           "type": "string",
@@ -685,6 +709,10 @@
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
         },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
+        },
         "path": {
           "type": "string",
           "description": "A key into the record the scope's read() returns. A flat lookup, not a nested traversal: \"transform.x\" is one key."
@@ -717,6 +745,10 @@
         "help": {
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
         },
         "path": {
           "type": "string",
@@ -777,6 +809,10 @@
         "help": {
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
         },
         "path": {
           "type": "string",
@@ -875,6 +911,10 @@
         "help": {
           "type": "string",
           "description": "One or two sentences on what the field does, drawn under the control in the inspector view. The card and collapsed views leave it out."
+        },
+        "readOnly": {
+          "type": "boolean",
+          "description": "Draws the field as plain text even when the scope has write. With hideEmpty, an empty read-only field is hidden."
         },
         "path": {
           "type": "string",

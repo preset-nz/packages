@@ -25,6 +25,11 @@ export interface BaseField {
   help?: string
   disabledWhen?: DisabledWhenAny
   promote?: PromoteView[]
+  /**
+   * Draws this field as plain text even when the scope has `write`, like the panel's `readOnly`
+   * for one field. With `hideEmpty`, an empty read-only field is hidden; an empty editable one stays.
+   */
+  readOnly?: boolean
 }
 
 /**
