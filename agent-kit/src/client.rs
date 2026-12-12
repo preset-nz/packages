@@ -261,6 +261,11 @@ fn is_embedding(t: &str) -> bool {
     matches!(t, "embedding" | "embeddings")
 }
 
+/// A model type that reranks: oMLX's `reranker`. LM Studio has no such type.
+fn is_reranker(t: &str) -> bool {
+    t == "reranker"
+}
+
 fn pick_omlx(listing: &Json, configured: &str, base_url: &str) -> Result<Chosen, String> {
     let at = at(base_url);
     let flag = |m: &Json, k: &str| m.get(k).and_then(Json::as_bool).unwrap_or(false);
@@ -702,6 +707,17 @@ pub fn embedding_entries(listing: &Json) -> Vec<ModelEntry> {
     entries(listing, is_embedding)
 }
 
+/// The rerankers in a listing: oMLX's `model_type: "reranker"`. LM Studio and
+/// OpenAI listings name no such type, so they give none (an OpenAI listing has
+/// no types at all, and guessing would offer every chat model).
+pub fn rerank_entries(listing: &Json) -> Vec<ModelEntry> {
+    if listing.get("models").is_some_and(Json::is_array) {
+        entries(listing, is_reranker)
+    } else {
+        Vec::new()
+    }
+}
+
 /// The models of the kinds `kind` accepts, from any of the three listings.
 fn entries(listing: &Json, kind: fn(&str) -> bool) -> Vec<ModelEntry> {
     if listing.get("models").is_some_and(Json::is_array) {
@@ -738,6 +754,12 @@ impl Http {
     /// [`Http::models`].
     pub fn embedding_models(&self) -> Result<Vec<ModelEntry>, String> {
         self.entries(embedding_entries)
+    }
+
+    /// The rerankers the server offers, read the same way as
+    /// [`Http::models`].
+    pub fn rerank_models(&self) -> Result<Vec<ModelEntry>, String> {
+        self.entries(rerank_entries)
     }
 
     fn entries(&self, pick: fn(&Json) -> Vec<ModelEntry>) -> Result<Vec<ModelEntry>, String> {
@@ -804,6 +826,95 @@ impl Http {
         vectors(&text, texts.len())
     }
 }
+
+/// What asking a server to rerank came to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reranked {
+    /// One relevance score per document, in the order the documents were
+    /// given. Higher is more relevant.
+    Scores(Vec<f32>),
+    /// The server has no rerank route (404, 405, 501), so the caller keeps
+    /// the order it had.
+    Unsupported,
+}
+
+impl Http {
+    /// Scores `documents` against `query` with `POST /v1/rerank`, on the same
+    /// server and key as chat. The server answers best first, each result
+    /// naming its document by `index`; the scores come back in the order the
+    /// documents were given. No documents is no request and no scores. A
+    /// reply that doesn't score each document exactly once is an error.
+    /// A server without the route is [`Reranked::Unsupported`].
+    pub fn rerank(&self, model: &str, query: &str, documents: &[&str]) -> Result<Reranked, String> {
+        if documents.is_empty() {
+            return Ok(Reranked::Scores(Vec::new()));
+        }
+        let started = Instant::now();
+        let request = self.posting(&format!("{}/rerank", self.base), RERANK_TIMEOUT);
+        let body = json!({ "model": model, "query": query, "documents": documents });
+        let late = || started.elapsed() >= RERANK_TIMEOUT;
+        let timed_out = || {
+            format!(
+                "the server at {} took over {} s to rerank; the model may still be loading, so try again",
+                self.base,
+                RERANK_TIMEOUT.as_secs()
+            )
+        };
+        let mut response = request.send(body.to_string()).map_err(|_| {
+            if late() {
+                timed_out()
+            } else {
+                unreachable(&self.base)
+            }
+        })?;
+        let status = response.status().as_u16();
+        let text = response.body_mut().read_to_string().map_err(|e| {
+            if late() {
+                timed_out()
+            } else {
+                format!("the rerank reply broke off: {e}")
+            }
+        })?;
+        match status {
+            _ if wants_key(status, &text) => Err(key_wanted(&self.base)),
+            404 | 405 | 501 => Ok(Reranked::Unsupported),
+            200..=299 => scores(&text, documents.len()).map(Reranked::Scores),
+            _ => Err(refusal(status, &text)),
+        }
+    }
+}
+
+/// The scores of a rerank reply, put in input order by their `index`.
+fn scores(text: &str, count: usize) -> Result<Vec<f32>, String> {
+    #[derive(Deserialize)]
+    struct Reply {
+        results: Vec<Item>,
+    }
+    #[derive(Deserialize)]
+    struct Item {
+        index: usize,
+        relevance_score: f32,
+    }
+    let reply: Reply = serde_json::from_str(text)
+        .map_err(|e| format!("the rerank reply couldn't be read: {e}"))?;
+    if reply.results.len() != count {
+        return Err(format!(
+            "the rerank reply held {} scores for {count} documents",
+            reply.results.len()
+        ));
+    }
+    let mut out: Vec<Option<f32>> = vec![None; count];
+    for item in reply.results {
+        match out.get_mut(item.index) {
+            Some(slot @ None) => *slot = Some(item.relevance_score),
+            _ => return Err("the rerank reply numbered its scores wrongly".to_string()),
+        }
+    }
+    Ok(out.into_iter().flatten().collect())
+}
+
+/// How long one rerank request may take, a model load included.
+pub const RERANK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// What asking a server to unload a model came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1580,6 +1691,104 @@ mod tests {
         // A plain OpenAI listing has no types: every model is offered.
         let openai = json!({ "data": [{ "id": "a" }, { "id": "b" }] });
         assert_eq!(embedding_entries(&openai).len(), 2);
+    }
+
+    #[test]
+    fn rerank_returns_scores_in_input_order() {
+        // Best first, as servers answer: the index decides the place.
+        const REPLY: &str = r#"{"results":[
+            {"index":2,"relevance_score":0.9},
+            {"index":0,"relevance_score":0.4},
+            {"index":1,"relevance_score":0.1}]}"#;
+        let (base, served) = serve("200 OK", REPLY, 1);
+        let http = Http::new(&Settings {
+            base_url: base,
+            api_key: "sk-r".into(),
+            ..Settings::default()
+        });
+        let got = http.rerank("rr", "boats", &["a", "b", "c"]).unwrap();
+        assert_eq!(got, Reranked::Scores(vec![0.4, 0.1, 0.9]));
+        let head = &served.join().unwrap()[0];
+        assert!(head.starts_with("post /v1/rerank "), "{head}");
+        assert!(head.contains("authorization: bearer sk-r"));
+        assert!(head.contains(r#""query":"boats""#), "{head}");
+        assert!(head.contains(r#""documents":["a","b","c"]"#), "{head}");
+        assert!(head.contains(r#""model":"rr""#), "{head}");
+    }
+
+    #[test]
+    fn reranking_nothing_asks_nothing() {
+        let http = Http::new(&Settings {
+            base_url: "http://127.0.0.1:9/v1".into(),
+            ..Settings::default()
+        });
+        assert_eq!(
+            http.rerank("rr", "q", &[]).unwrap(),
+            Reranked::Scores(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_server_without_a_rerank_route_is_unsupported() {
+        for status in [
+            "404 Not Found",
+            "405 Method Not Allowed",
+            "501 Not Implemented",
+        ] {
+            let (base, served) = serve(status, r#"{"detail":"Not Found"}"#, 1);
+            let http = Http::new(&Settings {
+                base_url: base,
+                ..Settings::default()
+            });
+            assert_eq!(http.rerank("rr", "q", &["a"]), Ok(Reranked::Unsupported));
+            served.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_rerank_failure_is_an_error() {
+        const ERR: &str = r#"{"error":{"message":"model 'x' is not a reranker"}}"#;
+        let (base, served) = serve("500 Internal Server Error", ERR, 1);
+        let http = Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        });
+        assert_eq!(
+            http.rerank("x", "q", &["a"]).unwrap_err(),
+            "the model answered 500: model 'x' is not a reranker"
+        );
+        served.join().unwrap();
+        // A reply that scores a document twice, or too few, is no answer.
+        let bad =
+            r#"{"results":[{"index":0,"relevance_score":1.0},{"index":0,"relevance_score":2.0}]}"#;
+        let (base, served) = serve("200 OK", bad, 1);
+        let http = Http::new(&Settings {
+            base_url: base,
+            ..Settings::default()
+        });
+        assert_eq!(
+            http.rerank("x", "q", &["a", "b"]).unwrap_err(),
+            "the rerank reply numbered its scores wrongly"
+        );
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn a_reranker_is_listed_apart_from_chat_and_embedding_models() {
+        let omlx = json!({ "models": [
+            { "id": "chat", "loaded": true, "model_type": "llm", "engine_type": "vlm" },
+            { "id": "embed", "loaded": true, "model_type": "embedding", "engine_type": "embedding" },
+            { "id": "rr", "loaded": false, "model_type": "reranker", "engine_type": "reranker" },
+        ]});
+        let ids = |v: Vec<ModelEntry>| v.into_iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(ids(rerank_entries(&omlx)), ["rr"]);
+        assert_eq!(ids(model_entries(&omlx)), ["chat"]);
+        assert_eq!(ids(embedding_entries(&omlx)), ["embed"]);
+        // Listings without a reranker type offer none.
+        let lm = json!({ "data": [{ "id": "c", "type": "llm", "state": "loaded" }] });
+        assert!(rerank_entries(&lm).is_empty());
+        let openai = json!({ "data": [{ "id": "a" }] });
+        assert!(rerank_entries(&openai).is_empty());
     }
 
     #[test]
