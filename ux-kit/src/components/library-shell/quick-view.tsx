@@ -6,7 +6,8 @@ import { cn } from "../../lib/utils"
 // A near-fullscreen preview over the library, like Finder's Quick Look. The
 // kit owns the frame, the counter, the arrows and the keys (Esc and Space
 // close, Left and Right step). What the picture is, and any tools over it, come
-// from the app.
+// from the app. A held Space or Esc closes once: its key repeats are swallowed,
+// or the app's own Space would reopen it and the next repeat close it again.
 
 interface QuickViewProps<T extends { key: string }> {
   items: readonly T[]
@@ -44,7 +45,7 @@ function QuickView<T extends { key: string }>({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" || e.key === " ") {
         e.preventDefault()
-        onClose()
+        if (!e.repeat) onClose()
       } else if (e.key === "ArrowLeft" && index > 0) {
         e.preventDefault()
         onIndexChange(index - 1)
