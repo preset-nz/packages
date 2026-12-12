@@ -1,3 +1,9 @@
+## 0.1.6 (2026-12-12)
+
+### Fixes
+
+- close QuickView once on a held Space or Esc
+
 ## 0.1.5 (2026-12-02)
 
 ### Features

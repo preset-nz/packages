@@ -1,6 +1,6 @@
 {
   "name": "@preset.nz/ux-kit",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "packageManager": "pnpm@12.25.1",
   "description": "One look and one way of working for the preset.nz desktop apps: tokens, palettes, fonts and Base UI primitives.",
   "license": "MIT",
