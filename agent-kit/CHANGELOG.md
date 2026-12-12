@@ -1,4 +1,10 @@
 # Changelog
+## 0.3.1 (2026-12-12)
+
+### Features
+
+- add Http::rerank and the reranker listing
+
 ## 0.3.0 (2026-12-11)
 
 ### Breaking Changes
