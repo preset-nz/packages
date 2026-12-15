@@ -1,0 +1,15 @@
+//! Geometry for the preset.nz desktop apps: points with columns of attributes,
+//! polylines with stroke styles, and their drawing on `tiny-skia`.
+//!
+//! The types are plain data with public fields. [`draw`] turns a [`Geometry`]
+//! into straight-alpha RGBA8, deterministically: the same input gives the same
+//! bytes on one thread, every time.
+//!
+//! Positions are in page units. [`Canvas::scale`] maps a page unit to pixels,
+//! and sizes, widths and dash lengths scale with it.
+
+mod draw;
+mod types;
+
+pub use draw::{draw, Canvas};
+pub use types::{Cap, Geometry, GeometryError, Join, LineSet, PointSet, StrokeStyle};

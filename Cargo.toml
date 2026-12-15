@@ -6,6 +6,7 @@ resolver = "3"
 members = [
     "agent-kit",
     "app-kit",
+    "geometry",
     "math",
     "modifiers",
     "modifiers/wasm-check",

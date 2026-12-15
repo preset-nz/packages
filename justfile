@@ -6,6 +6,7 @@ mod agent-kit
 mod app-kit
 mod demo-kit
 mod facets
+mod geometry
 mod math
 mod modifiers
 mod preferences

@@ -1,0 +1,24 @@
+# Standard verbs: prep, install, check. A Rust library with no runtime of its own,
+# so `run` and `build` are absent.
+
+default:
+    @just --list
+
+[group('setup')]
+prep:
+    @echo "cargo: $(cargo --version 2>/dev/null || echo MISSING)"
+
+[group('setup')]
+install:
+    cargo fetch
+
+# Rust: format, lint and test.
+[group('quality')]
+check:
+    cargo fmt --check -p preset-geometry
+    cargo clippy -p preset-geometry --all-targets -- -D warnings
+    cargo test -p preset-geometry --release
+
+[group('quality')]
+fmt:
+    cargo fmt -p preset-geometry

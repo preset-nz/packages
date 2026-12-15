@@ -44,6 +44,10 @@ pre-commit:
       root: "app-kit/"
       glob: "*.rs"
       run: rustfmt --edition 2021 --check {staged_files}
+    rustfmt-geometry:
+      root: "geometry/"
+      glob: "*.rs"
+      run: rustfmt --edition 2021 --check {staged_files}
     rustfmt-math:
       root: "math/"
       glob: "*.rs"

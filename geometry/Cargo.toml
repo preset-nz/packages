@@ -1,0 +1,18 @@
+[package]
+name = "preset-geometry"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Geometry for the preset.nz desktop apps: points with columns of attributes, polylines and stroke styles, drawn deterministically on tiny-skia."
+repository = "https://github.com/preset-nz/packages"
+readme = "README.md"
+keywords = ["geometry", "points", "polyline", "stroke", "raster"]
+categories = ["graphics", "rendering"]
+include = ["/src/**/*.rs", "/README.md", "/LICENSE"]
+
+[lib]
+name = "preset_geometry"
+
+[dependencies]
+# No png (no encoder needed) and no simd: one code path, the same bytes on every machine.
+tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
