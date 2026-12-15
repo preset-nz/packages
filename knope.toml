@@ -36,6 +36,14 @@ versioned_files = [
 changelog = "facets/CHANGELOG.md"
 scopes = ["facets"]
 
+[packages.geometry]
+versioned_files = [
+    "geometry/Cargo.toml",
+    { path = "Cargo.lock", dependency = "preset-geometry" },
+]
+changelog = "geometry/CHANGELOG.md"
+scopes = ["geometry"]
+
 [packages.math]
 versioned_files = [
     "math/Cargo.toml",

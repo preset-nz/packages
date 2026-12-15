@@ -6,11 +6,11 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "f6a9eea9b3905fbdfcae9e9b092c3af7d4501ab7785eac60a8cd8232127d9a9b"
+sha256 = "b887e51a8360ed128db0eec34b8f2a5b66582df620043832abf283dff7fc3097"
 
 [[inputs]]
 path = "Cargo.toml"
-sha256 = "e35a5a353f600914ec07d44fcfed2e722fd27985099dc83aba18fec78085f25a"
+sha256 = "2931a0a616e758bc4011c0857d640851c9d7f62b4bebf63accda95d85c0af5c6"
 
 [[inputs]]
 path = "agent-kit/Cargo.toml"
@@ -19,6 +19,10 @@ sha256 = "0c695e15c607b8f8181ac585f32d7f13b899ec7d9aac53425b7c600b0d5c80bf"
 [[inputs]]
 path = "app-kit/Cargo.toml"
 sha256 = "67957b03a712b783a8bea508669d3e0dce7749f7e37499a47a04fcd4374695a4"
+
+[[inputs]]
+path = "geometry/Cargo.toml"
+sha256 = "e76b3a8ecd19d538a05808f5a77c85df6cc3d5432d1f6c757bdcfdc9e085f2e9"
 
 [[inputs]]
 path = "math/Cargo.toml"
@@ -154,6 +158,22 @@ scope = "shipped"
 ecosystem = "cargo"
 name = "anyhow"
 version = "1.0.105"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "arrayref"
+version = "0.3.9"
+source = "registry"
+declared = "BSD-2-Clause"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "arrayvec"
+version = "0.7.9"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "shipped"
@@ -2664,6 +2684,14 @@ scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
+name = "strict-num"
+version = "0.1.1"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "string_cache"
 version = "0.11.0"
 source = "registry"
@@ -2941,6 +2969,22 @@ version = "0.2.32"
 source = "registry"
 declared = "MIT OR Apache-2.0"
 scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
+name = "tiny-skia"
+version = "0.12.0"
+source = "registry"
+declared = "BSD-3-Clause"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "tiny-skia-path"
+version = "0.12.0"
+source = "registry"
+declared = "BSD-3-Clause"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
