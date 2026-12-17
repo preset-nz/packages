@@ -6,7 +6,7 @@ Scope: the geometry types and their drawing. Computational geometry (Voronoi, sc
 
 ```toml
 [dependencies]
-preset-geometry = "0.1"
+preset-geometry = "0.2"
 ```
 
 ```rust
@@ -31,7 +31,10 @@ Positions, sizes, widths and dash lengths are in page units; `Canvas::scale` is 
 
 - Lines first, then points; named sets in the order they were added.
 - Each line is stroked with `tiny-skia`. Width: the line's `width`, else its stroke's, else `Canvas::line_width`. Colour: the line's, else `Canvas::colour`. A dash of 0 on with a round cap draws dots.
-- Each point stamps an antialiased disc of diameter `size` (default 1), coverage `clamp(r + 0.5 - d, 0, 1)` at each pixel centre. Discs blend source-over in point order into an f32 premultiplied buffer, so thousands of stamps at opacity 0.01 don't round away. `angle` is carried for sprites; a disc ignores it.
-- Single-threaded, and deterministic: the same input gives the same bytes. `tiny-skia` is built without its `simd` feature so there is one code path.
+- Each point stamps a sprite, chosen by its `sprite` column. 0 to 3 are the built-ins ([`Builtin`]: `Dot`, `Streak`, `Ring`, `Puff`), drawn analytically so the bytes are the same everywhere; `Canvas::sprites` follow from 4, and an index past the end draws a dot. `size` is the diameter (a streak's length; a puff's fade-out). `angle` turns a streak or a sprite, in radians, clockwise on a y-down page.
+- A user [`Sprite`] is straight RGBA8, sampled bilinearly from a box-filtered mip chain at the level nearest the stamp's size. It keeps its own colours unless the point has a `colour` or `value`, which multiply it. A built-in takes the point's colour.
+- Colour: the point's `colour`, else `Canvas::palette.at(value)`, else `Canvas::colour`. A [`Palette`] is sorted stops, linear in straight RGB, clamped at the ends.
+- `Canvas::stride` n > 1 draws points 0, n, 2n of each set with opacity lifted by `min(n, 8)`, for a rough preview.
+- Stamps blend source-over in point order into an f32 premultiplied buffer, so thousands of stamps at opacity 0.01 don't round away. The buffer is split into 64-row bands drawn on rayon, each band taking its points in order, so the bytes are the same at any thread count. `tiny-skia` is built without its `simd` feature so there is one code path.
 
 `PointSet::validate`, `LineSet::validate` and `Geometry::validate` check column lengths and line starts. `draw` doesn't refuse a malformed set: a short column reads as absent past its end.

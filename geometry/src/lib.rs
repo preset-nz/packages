@@ -9,7 +9,9 @@
 //! and sizes, widths and dash lengths scale with it.
 
 mod draw;
+mod sprite;
 mod types;
 
 pub use draw::{draw, Canvas};
+pub use sprite::{Builtin, Palette, PaletteError, Sprite, SpriteError};
 pub use types::{Cap, Geometry, GeometryError, Join, LineSet, PointSet, StrokeStyle};
