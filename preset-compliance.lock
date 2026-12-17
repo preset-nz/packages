@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "b887e51a8360ed128db0eec34b8f2a5b66582df620043832abf283dff7fc3097"
+sha256 = "e4e541376757e4948b48e7a01258f22a357b27aff46ac2e9c2722b23a97328ec"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -22,7 +22,7 @@ sha256 = "67957b03a712b783a8bea508669d3e0dce7749f7e37499a47a04fcd4374695a4"
 
 [[inputs]]
 path = "geometry/Cargo.toml"
-sha256 = "e76b3a8ecd19d538a05808f5a77c85df6cc3d5432d1f6c757bdcfdc9e085f2e9"
+sha256 = "2800ceb4e0aed94200a2b322e80b220cd1557cfdeb14f037da9428eace6c6094"
 
 [[inputs]]
 path = "math/Cargo.toml"

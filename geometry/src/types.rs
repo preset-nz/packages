@@ -40,12 +40,19 @@ pub struct PointSet {
     pub id: Vec<u32>,
     /// Diameter in page units. Absent means 1.
     pub size: Option<Vec<f32>>,
-    /// Radians. Carried for sprites; a disc ignores it.
+    /// Radians, clockwise on a y-down page. Turns a streak or a sprite; a dot
+    /// and a puff ignore it.
     pub angle: Option<Vec<f32>>,
     /// Straight RGB, 0 to 1. Absent means the canvas colour.
     pub colour: Option<Vec<[f32; 3]>>,
     /// 0 to 1. Absent means 1.
     pub opacity: Option<Vec<f32>>,
+    /// 0 to 1, read through the canvas's palette when there is no `colour`.
+    /// Outside 0 to 1 is clamped, not refused.
+    pub value: Option<Vec<f32>>,
+    /// Which sprite to stamp: 0 to 3 are the [`crate::Builtin`] marks, the
+    /// canvas's own sprites follow from 4. Absent means the dot.
+    pub sprite: Option<Vec<u32>>,
 }
 
 impl PointSet {
@@ -74,7 +81,9 @@ impl PointSet {
         check_opt("size", &self.size, n)?;
         check_opt("angle", &self.angle, n)?;
         check_opt("colour", &self.colour, n)?;
-        check_opt("opacity", &self.opacity, n)
+        check_opt("opacity", &self.opacity, n)?;
+        check_opt("value", &self.value, n)?;
+        check_opt("sprite", &self.sprite, n)
     }
 }
 

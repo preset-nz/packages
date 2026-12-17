@@ -2,10 +2,17 @@ use tiny_skia::{
     Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, StrokeDash, Transform,
 };
 
-use crate::types::{Cap, Geometry, Join, LineSet, PointSet};
+use std::sync::Arc;
+
+use rayon::prelude::*;
+
+use crate::sprite::{builtin_coverage, Mips};
+use crate::types::{Cap, Geometry, Join, LineSet};
+use crate::{Builtin, Palette, Sprite};
 
 /// Where and how big to draw.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Canvas {
     /// Size in pixels.
     pub width: u32,
@@ -16,10 +23,18 @@ pub struct Canvas {
     pub colour: [f32; 3],
     /// Page units, for a line with no width of its own.
     pub line_width: f32,
+    /// The layer's own sprites, in set order: point `sprite` 4 is the first.
+    pub sprites: Vec<Arc<Sprite>>,
+    /// Colours a point's `value` when it has no `colour`.
+    pub palette: Option<Palette>,
+    /// 1 draws every point. n > 1 draws points 0, n, 2n and so on of each set,
+    /// with opacity lifted by `min(n, 8)` (capped at 1) to keep the haze.
+    pub stride: u32,
 }
 
 impl Canvas {
-    /// A canvas of `width` by `height` px at one px per page unit, black, 1 wide.
+    /// A canvas of `width` by `height` px at one px per page unit, black, 1 wide,
+    /// with no sprites, no palette and stride 1.
     pub fn new(width: u32, height: u32) -> Self {
         Canvas {
             width,
@@ -27,6 +42,9 @@ impl Canvas {
             scale: 1.0,
             colour: [0.0; 3],
             line_width: 1.0,
+            sprites: Vec::new(),
+            palette: None,
+            stride: 1,
         }
     }
 }
@@ -57,9 +75,7 @@ pub fn draw(geometry: &Geometry, canvas: &Canvas) -> Vec<u8> {
         .iter()
         .map(|&b| f32::from(b) / 255.0)
         .collect();
-    for (_, points) in &geometry.points {
-        stamp_points(&mut buf, w, h, points, canvas);
-    }
+    stamp_points(&mut buf, w, h, geometry, canvas);
     to_straight(&buf)
 }
 
@@ -146,58 +162,247 @@ fn stroke_lines(pixmap: &mut Pixmap, set: &LineSet, canvas: &Canvas) {
     }
 }
 
-fn stamp_points(buf: &mut [f32], w: usize, h: usize, set: &PointSet, canvas: &Canvas) {
+/// Rows per band. A pixel's blends all happen in one band, in point order.
+const BAND_ROWS: usize = 64;
+
+/// The most a stride lifts a point's opacity by.
+const STRIDE_LIFT_CAP: u32 = 8;
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Builtin(Builtin),
+    User(usize),
+}
+
+/// One point, resolved: where, how, in what colour. Pixel range is inclusive.
+struct Stamp {
+    cx: f32,
+    cy: f32,
+    /// Half the stamp's longer side, px.
+    r: f32,
+    /// Half extents of a user sprite along its own axes, px.
+    hw: f32,
+    hh: f32,
+    cos: f32,
+    sin: f32,
+    rgb: [f32; 3],
+    /// A user sprite is multiplied by `rgb` only when the point has a colour.
+    tint: bool,
+    opacity: f32,
+    kind: Kind,
+    x0: i64,
+    x1: i64,
+    y0: i64,
+    y1: i64,
+}
+
+fn col<T: Copy>(c: &Option<Vec<T>>, i: usize) -> Option<T> {
+    c.as_ref().and_then(|c| c.get(i).copied())
+}
+
+fn resolve_stamps(geometry: &Geometry, canvas: &Canvas, w: usize, h: usize) -> Vec<Stamp> {
     let s = canvas.scale;
-    for (i, p) in set.xy.iter().enumerate() {
-        let size = set
-            .size
-            .as_ref()
-            .and_then(|c| c.get(i).copied())
-            .unwrap_or(1.0);
-        let opacity = set
-            .opacity
-            .as_ref()
-            .and_then(|c| c.get(i).copied())
-            .unwrap_or(1.0);
-        let colour = set
-            .colour
-            .as_ref()
-            .and_then(|c| c.get(i).copied())
-            .unwrap_or(canvas.colour);
-        let r = size * s * 0.5;
-        let opacity = opacity.clamp(0.0, 1.0);
-        if r.is_nan() || r <= 0.0 || opacity <= 0.0 || !p[0].is_finite() || !p[1].is_finite() {
-            continue;
-        }
-        let (cx, cy) = (p[0] * s, p[1] * s);
-        // Pixels whose centre lies within r + 0.5 of the point.
-        let x0 = ((cx - r - 0.5).floor() as i64).max(0);
-        let x1 = ((cx + r + 0.5).ceil() as i64).min(w as i64 - 1);
-        let y0 = ((cy - r - 0.5).floor() as i64).max(0);
-        let y1 = ((cy + r + 0.5).ceil() as i64).min(h as i64 - 1);
-        let rgb = [
-            colour[0].clamp(0.0, 1.0),
-            colour[1].clamp(0.0, 1.0),
-            colour[2].clamp(0.0, 1.0),
-        ];
-        for y in y0..=y1 {
-            let dy = y as f32 + 0.5 - cy;
-            for x in x0..=x1 {
-                let dx = x as f32 + 0.5 - cx;
-                let d = (dx * dx + dy * dy).sqrt();
-                let a = (r + 0.5 - d).clamp(0.0, 1.0) * opacity;
-                if a <= 0.0 {
-                    continue;
+    let stride = canvas.stride.max(1) as usize;
+    let lift = canvas.stride.clamp(1, STRIDE_LIFT_CAP) as f32;
+    let mut out = Vec::new();
+    for (_, set) in &geometry.points {
+        for i in (0..set.xy.len()).step_by(stride) {
+            let p = set.xy[i];
+            let size = col(&set.size, i).unwrap_or(1.0);
+            let mut opacity = col(&set.opacity, i).unwrap_or(1.0).clamp(0.0, 1.0);
+            if stride > 1 {
+                opacity = (opacity * lift).min(1.0);
+            }
+            let own = col(&set.colour, i);
+            let value = col(&set.value, i);
+            let (colour, tint) = match (own, value, &canvas.palette) {
+                (Some(c), _, _) => (c, true),
+                (None, Some(v), Some(pal)) => (pal.at(v), true),
+                _ => (canvas.colour, false),
+            };
+            let r = size * s * 0.5;
+            if r.is_nan() || r <= 0.0 || opacity <= 0.0 || !p[0].is_finite() || !p[1].is_finite() {
+                continue;
+            }
+            let angle = col(&set.angle, i).unwrap_or(0.0);
+            let angle = if angle.is_finite() { angle } else { 0.0 };
+            let (sin, cos) = angle.sin_cos();
+            let (cx, cy) = (p[0] * s, p[1] * s);
+            let idx = col(&set.sprite, i).unwrap_or(0);
+            let kind = Builtin::from_index(idx).map_or_else(
+                || {
+                    let k = (idx - Builtin::COUNT) as usize;
+                    match canvas.sprites.get(k) {
+                        Some(sp) if sp.is_drawable() => Kind::User(k),
+                        _ => Kind::Builtin(Builtin::Dot),
+                    }
+                },
+                Kind::Builtin,
+            );
+            let (mut hw, mut hh) = (r, r);
+            // Half extent of the pixels the stamp can touch.
+            let (ex, ey);
+            match kind {
+                Kind::User(k) => {
+                    let sp = &canvas.sprites[k];
+                    let long = sp.width.max(sp.height) as f32;
+                    hw = r * sp.width as f32 / long;
+                    hh = r * sp.height as f32 / long;
+                    ex = cos.abs() * hw + sin.abs() * hh + 1.0;
+                    ey = sin.abs() * hw + cos.abs() * hh + 1.0;
                 }
-                let px = &mut buf[(y as usize * w + x as usize) * 4..][..4];
-                let keep = 1.0 - a;
-                px[0] = rgb[0] * a + px[0] * keep;
-                px[1] = rgb[1] * a + px[1] * keep;
-                px[2] = rgb[2] * a + px[2] * keep;
-                px[3] = a + px[3] * keep;
+                Kind::Builtin(Builtin::Streak) => {
+                    ex = cos.abs() * r + sin.abs() * r * 0.25 + 0.5;
+                    ey = sin.abs() * r + cos.abs() * r * 0.25 + 0.5;
+                }
+                Kind::Builtin(_) => {
+                    ex = r + 0.5;
+                    ey = r + 0.5;
+                }
+            }
+            let x0 = ((cx - ex).floor() as i64).max(0);
+            let x1 = ((cx + ex).ceil() as i64).min(w as i64 - 1);
+            let y0 = ((cy - ey).floor() as i64).max(0);
+            let y1 = ((cy + ey).ceil() as i64).min(h as i64 - 1);
+            if x0 > x1 || y0 > y1 {
+                continue;
+            }
+            out.push(Stamp {
+                cx,
+                cy,
+                r,
+                hw,
+                hh,
+                cos,
+                sin,
+                rgb: [
+                    colour[0].clamp(0.0, 1.0),
+                    colour[1].clamp(0.0, 1.0),
+                    colour[2].clamp(0.0, 1.0),
+                ],
+                tint,
+                opacity,
+                kind,
+                x0,
+                x1,
+                y0,
+                y1,
+            });
+        }
+    }
+    out
+}
+
+/// The stamp's premultiplied source at pixel `(x, y)`, or `None` for nothing.
+fn source(st: &Stamp, x: i64, y: i64, canvas: &Canvas, mips: &[Mips]) -> Option<[f32; 4]> {
+    let dx = x as f32 + 0.5 - st.cx;
+    let dy = y as f32 + 0.5 - st.cy;
+    match st.kind {
+        Kind::Builtin(b) => {
+            let a = builtin_coverage(b, st.r, st.cos, st.sin, dx, dy) * st.opacity;
+            if a <= 0.0 {
+                return None;
+            }
+            Some([st.rgb[0] * a, st.rgb[1] * a, st.rgb[2] * a, a])
+        }
+        Kind::User(k) => {
+            let m = &mips[k];
+            let sp = &canvas.sprites[k];
+            let long = sp.width.max(sp.height) as f32;
+            // Nearest mip level to the stamp's size.
+            let lvl =
+                ((long / (2.0 * st.r)).max(1.0).log2().round() as usize).min(m.levels.len() - 1);
+            // Into the sprite's own axes, undoing the clockwise turn.
+            let u = st.cos * dx + st.sin * dy;
+            let v = -st.sin * dx + st.cos * dy;
+            let t = m.sample(lvl, u / (2.0 * st.hw) + 0.5, v / (2.0 * st.hh) + 0.5);
+            let o = st.opacity;
+            let (mr, mg, mb) = if st.tint {
+                (st.rgb[0], st.rgb[1], st.rgb[2])
+            } else {
+                (1.0, 1.0, 1.0)
+            };
+            let a = t[3] * o;
+            if a <= 0.0 {
+                return None;
+            }
+            Some([t[0] * mr * o, t[1] * mg * o, t[2] * mb * o, a])
+        }
+    }
+}
+
+/// Blends `stamps` (in order) onto `rows`, the buffer rows `y_lo..y_hi`.
+fn blend_band<'a>(
+    rows: &mut [f32],
+    w: usize,
+    y_lo: usize,
+    y_hi: usize,
+    order: impl Iterator<Item = &'a Stamp>,
+    canvas: &Canvas,
+    mips: &[Mips],
+) {
+    for st in order {
+        let ya = st.y0.max(y_lo as i64);
+        let yb = st.y1.min(y_hi as i64 - 1);
+        for y in ya..=yb {
+            for x in st.x0..=st.x1 {
+                let Some(src) = source(st, x, y, canvas, mips) else {
+                    continue;
+                };
+                let px = &mut rows[((y as usize - y_lo) * w + x as usize) * 4..][..4];
+                let keep = 1.0 - src[3];
+                px[0] = src[0] + px[0] * keep;
+                px[1] = src[1] + px[1] * keep;
+                px[2] = src[2] + px[2] * keep;
+                px[3] = src[3] + px[3] * keep;
             }
         }
     }
+}
+
+/// Stamps every point of every set, in order, onto `buf`. Rows go in bands on
+/// rayon; each band takes its stamps in point order, so the bytes are the same
+/// at any thread count.
+fn stamp_points(buf: &mut [f32], w: usize, h: usize, geometry: &Geometry, canvas: &Canvas) {
+    let stamps = resolve_stamps(geometry, canvas, w, h);
+    if stamps.is_empty() {
+        return;
+    }
+    let mips: Vec<Mips> = canvas.sprites.iter().map(|s| Mips::build(s)).collect();
+    let bands = h.div_ceil(BAND_ROWS);
+    // A stable bin: indexes ascend within each band.
+    let mut bins: Vec<Vec<u32>> = vec![Vec::new(); bands];
+    for (i, st) in stamps.iter().enumerate() {
+        let (a, b) = (st.y0 as usize / BAND_ROWS, st.y1 as usize / BAND_ROWS);
+        for bin in &mut bins[a..=b] {
+            bin.push(i as u32);
+        }
+    }
+    buf.par_chunks_mut(BAND_ROWS * w * 4)
+        .zip(bins.par_iter())
+        .enumerate()
+        .for_each(|(b, (rows, bin))| {
+            let y_lo = b * BAND_ROWS;
+            let y_hi = (y_lo + BAND_ROWS).min(h);
+            blend_band(
+                rows,
+                w,
+                y_lo,
+                y_hi,
+                bin.iter().map(|&i| &stamps[i as usize]),
+                canvas,
+                &mips,
+            );
+        });
+}
+
+/// The same blends on one thread over the whole buffer: the reference the
+/// banded path must equal.
+#[cfg(test)]
+fn stamp_points_serial(buf: &mut [f32], w: usize, h: usize, geometry: &Geometry, canvas: &Canvas) {
+    let stamps = resolve_stamps(geometry, canvas, w, h);
+    let mips: Vec<Mips> = canvas.sprites.iter().map(|s| Mips::build(s)).collect();
+    blend_band(buf, w, 0, h, stamps.iter(), canvas, &mips);
 }
 
 fn to_straight(buf: &[f32]) -> Vec<u8> {
@@ -213,4 +418,46 @@ fn to_straight(buf: &[f32]) -> Vec<u8> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{PointSet, Sprite};
+
+    #[test]
+    fn banded_path_equals_the_serial_reference() {
+        let (w, h) = (200usize, 300usize);
+        let mut s = 7u32;
+        let mut r = move || {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            (s >> 8) as f32 / (1u32 << 24) as f32
+        };
+        let n = 5000;
+        let set = PointSet {
+            size: Some((0..n).map(|_| 3.0 + r() * 40.0).collect()),
+            angle: Some((0..n).map(|_| r() * 6.0).collect()),
+            opacity: Some((0..n).map(|_| 0.1 + r() * 0.5).collect()),
+            sprite: Some((0..n).map(|_| (r() * 5.0) as u32).collect()),
+            ..PointSet::new((0..n).map(|_| [r() * 200.0, r() * 300.0]).collect())
+        };
+        let g = Geometry {
+            points: vec![("p".into(), set)],
+            lines: vec![],
+        };
+        let mut c = Canvas::new(w as u32, h as u32);
+        c.sprites = vec![Arc::new(
+            Sprite::new(
+                2,
+                2,
+                vec![255, 0, 0, 255, 0, 255, 0, 90, 0, 0, 255, 255, 9, 9, 9, 255],
+            )
+            .unwrap(),
+        )];
+        let mut a = vec![0.0f32; w * h * 4];
+        let mut b = vec![0.0f32; w * h * 4];
+        stamp_points(&mut a, w, h, &g, &c);
+        stamp_points_serial(&mut b, w, h, &g, &c);
+        assert_eq!(a, b);
+    }
 }

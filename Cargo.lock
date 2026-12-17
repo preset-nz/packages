@@ -2524,6 +2524,7 @@ dependencies = [
 name = "preset-geometry"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "tiny-skia",
 ]
 
