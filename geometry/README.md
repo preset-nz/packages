@@ -2,7 +2,7 @@
 
 Geometry for the preset.nz desktop apps: points with columns of attributes, polylines and closed shapes with stroke styles, and their drawing on [`tiny-skia`](https://crates.io/crates/tiny-skia). The first consumer is Oblique's generative sketchbook, where a Python script returns geometry and Rust draws it. Map & Territory can draw the same types.
 
-Scope: the geometry types and their drawing. Computational geometry (Voronoi, scatter, spatial queries) will land here as well, later. Not in it: a wire format, caches, anything about scripts or Python. A consumer decodes into these types itself.
+Scope: the geometry types, their drawing, and cutting and combining shapes (polygon operations on [`i_overlay`](https://crates.io/crates/i_overlay)). More computational geometry (Voronoi, scatter, spatial queries) will land here later. Not in it: a wire format, caches, anything about scripts or Python. A consumer decodes into these types itself.
 
 ```toml
 [dependencies]
@@ -39,3 +39,27 @@ Positions, sizes, widths and dash lengths are in page units; `Canvas::scale` is 
 - Stamps blend source-over in point order into an f32 premultiplied buffer, so thousands of stamps at opacity 0.01 don't round away. The buffer is split into 64-row bands drawn on rayon, each band taking its points in order, so the bytes are the same at any thread count. `tiny-skia` is built without its `simd` feature so there is one code path.
 
 `PointSet::validate`, `LineSet::validate`, `ShapeSet::validate` and `Geometry::validate` check column lengths and starts (a `ShapeSet`'s `contours` and `starts` carry their end). `draw` doesn't refuse a malformed set: a short column reads as absent past its end.
+
+## Cutting and combining
+
+Pure functions over [`ShapeSet`] and [`LineSet`], deterministic, with no panics on degenerate or non-finite input. Shapes are filled even-odd (a second contour is a hole). Each result is geometry only, plus `source`: for each piece, the index of the input shape (or line) it came from, so the caller copies its columns across.
+
+| Call | Does |
+|---|---|
+| `split(&shapes, &cuts, &target)` | Cuts shapes along polylines. `target[j]` is `Some(shape)` to cut only that shape, or `None` (or absent) to cut every shape the line crosses. A cut that stops short inside a shape is extended straight on to the outline; an end outside the shape isn't. A shape no cut crosses comes through once, unchanged. `Split::cut` says which pieces came from a shape that was cut |
+| `offset(&shapes, d)` | Grows by `d`, shrinks for a negative `d`; holes move the other way. Sharp corners (miter limit 4). A shape that shrinks away is dropped; one that splits gives several pieces with one source |
+| `union(&shapes)`, `union_of(&a, &b)` | Melts overlapping or edge-sharing shapes into one. The source is the lowest-numbered shape that went in; for `union_of`, `a`'s shapes then `b`'s |
+| `intersection(&a, &b)`, `difference(&a, &b)`, `clip_shapes` | Each shape of `a` cut to inside, or outside, all of `b`. `clip_shapes` is `intersection` |
+| `clip_lines(&lines, &shapes)` | The parts of each line inside the shapes; a line along an outline counts as inside |
+| `hatch(&shapes, spacing, angle)` | Parallel lines on multiples of `spacing` from the origin, clipped to each shape; `angle` in degrees, 0 right and 90 up the page (y runs down) |
+
+Pieces come back with the outline wound clockwise as seen on a y-down page, holes the other way, each contour starting at the vertex nearest the top left of its bounds, ordered by source and then the top left of the piece. A shape with a vertex that isn't finite (or beyond ±1e9) is dropped from a result; `split` passes it through unchanged. `i_overlay` puts the input on an integer grid fitted to it: at page size (hundreds of units) that is finer than `f32`, and areas agree with the shapely prototype to about 1e-6 of a piece, 4e-5 at the sharpest star-shaped corners.
+
+```rust
+use preset_geometry::{split, LineSet, ShapeSet};
+
+let page = ShapeSet::from_contours([[vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]]]]);
+let cut = LineSet::from_polylines([[[30.0, -10.0], [30.0, 110.0]]]);
+let r = split(&page, &cut, &[]);
+assert_eq!(r.pieces.source, [0, 0]); // both pieces came from shape 0
+```

@@ -18,3 +18,5 @@ name = "preset_geometry"
 tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 # Rows of the canvas in bands; the bytes don't depend on the thread count.
 rayon = "1.12"
+# Polygon booleans, offsets and cuts on an integer grid: MIT OR Apache-2.0, deterministic.
+i_overlay = "9.3"

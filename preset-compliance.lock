@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "009c7d341722fbc6899b5d4040b40cfbe8856253a77a2460bc6e55a176fc9b5e"
+sha256 = "c95f729ad5117f7677408583cfcad6f1fa5d1c349a99e35b1cd45fd909764b84"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -22,7 +22,7 @@ sha256 = "67957b03a712b783a8bea508669d3e0dce7749f7e37499a47a04fcd4374695a4"
 
 [[inputs]]
 path = "geometry/Cargo.toml"
-sha256 = "3c1c2b8c3125846b8b11dce98b2e1181951ba89ade4dc2a5f52d49bf0c2d5174"
+sha256 = "5f6ecd18c9ae9d00b53ab5ea0276e59df95de2d37e592fd26bb14cd1d487c219"
 
 [[inputs]]
 path = "math/Cargo.toml"
@@ -1276,6 +1276,46 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "i_float"
+version = "5.0.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "i_key_sort"
+version = "0.12.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "i_overlay"
+version = "9.3.0"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "i_shape"
+version = "5.0.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "i_tree"
+version = "0.20.0"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "iana-time-zone"
 version = "0.1.65"
 source = "registry"
@@ -1624,6 +1664,14 @@ name = "libloading"
 version = "0.9.1"
 source = "registry"
 declared = "ISC"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "libm"
+version = "0.2.16"
+source = "registry"
+declared = "MIT"
 scope = "shipped"
 
 [[packages]]
