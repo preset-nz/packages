@@ -1,6 +1,6 @@
 [package]
 name = "preset-geometry"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 description = "Geometry for the preset.nz desktop apps: points with columns of attributes, polylines and stroke styles, drawn deterministically on tiny-skia."
