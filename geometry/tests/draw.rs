@@ -16,6 +16,7 @@ fn one_point(xy: [f32; 2], size: f32, opacity: f32, colour: [f32; 3]) -> PointSe
 
 fn geo_points(p: PointSet) -> Geometry {
     Geometry {
+        shapes: vec![],
         points: vec![("p".into(), p)],
         lines: vec![],
     }
@@ -23,6 +24,7 @@ fn geo_points(p: PointSet) -> Geometry {
 
 fn geo_lines(l: LineSet) -> Geometry {
     Geometry {
+        shapes: vec![],
         points: vec![],
         lines: vec![("l".into(), l)],
     }
@@ -86,6 +88,7 @@ fn lines_draw_under_points_and_sets_keep_order() {
     };
     // Points listed first in the struct still draw after lines.
     let g = Geometry {
+        shapes: vec![],
         points: vec![("dot".into(), dot.clone()), ("later".into(), later)],
         lines: vec![("a".into(), earlier_line), ("b".into(), line)],
     };
@@ -221,6 +224,7 @@ fn drawing_is_deterministic() {
         })
         .collect();
     let g = Geometry {
+        shapes: vec![],
         points: vec![(
             "p".into(),
             PointSet {

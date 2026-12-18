@@ -1,5 +1,6 @@
 use tiny_skia::{
-    Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, StrokeDash, Transform,
+    Color, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, PixmapPaint, Stroke,
+    StrokeDash, Transform,
 };
 
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use std::sync::Arc;
 use rayon::prelude::*;
 
 use crate::sprite::{builtin_coverage, Mips};
-use crate::types::{Cap, Geometry, Join, LineSet};
+use crate::types::{Cap, Geometry, Join, LineSet, ShapeSet, StrokeStyle};
 use crate::{Builtin, Palette, Sprite};
 
 /// Where and how big to draw.
@@ -53,8 +54,8 @@ impl Canvas {
 /// along with its round cap.
 const MIN_DASH_PX: f32 = 0.001;
 
-/// Draws the lines, then the points, each set in its order, onto a transparent
-/// canvas. Returns straight-alpha RGBA8, `width * height * 4` bytes.
+/// Draws the shapes, then the lines, then the points, each set in its order,
+/// onto a transparent canvas. Returns straight-alpha RGBA8, `width * height * 4` bytes.
 ///
 /// A column shorter than its set reads as absent at the missing rows, so a
 /// malformed set draws what it can; call `validate` first to refuse one.
@@ -65,6 +66,9 @@ pub fn draw(geometry: &Geometry, canvas: &Canvas) -> Vec<u8> {
     else {
         return vec![0; w * h * 4];
     };
+    for (_, shapes) in &geometry.shapes {
+        draw_shapes(&mut pixmap, shapes, canvas);
+    }
     for (_, lines) in &geometry.lines {
         stroke_lines(&mut pixmap, lines, canvas);
     }
@@ -77,6 +81,166 @@ pub fn draw(geometry: &Geometry, canvas: &Canvas) -> Vec<u8> {
         .collect();
     stamp_points(&mut buf, w, h, geometry, canvas);
     to_straight(&buf)
+}
+
+/// The `tiny-skia` stroke for a style at `width` px; `s` is px per page unit.
+fn build_stroke(style: Option<&StrokeStyle>, width: f32, s: f32) -> Stroke {
+    let mut stroke = Stroke {
+        width,
+        ..Stroke::default()
+    };
+    if let Some(st) = style {
+        stroke.line_cap = match st.cap {
+            Cap::Butt => LineCap::Butt,
+            Cap::Round => LineCap::Round,
+            Cap::Square => LineCap::Square,
+        };
+        stroke.line_join = match st.join {
+            Join::Miter => LineJoin::Miter,
+            Join::Round => LineJoin::Round,
+            Join::Bevel => LineJoin::Bevel,
+        };
+        if let Some(d) = &st.dash {
+            let mut d: Vec<f32> = d.iter().map(|&x| (x * s).max(0.0)).collect();
+            if d.len() % 2 == 1 {
+                let again = d.clone();
+                d.extend(again);
+            }
+            for (k, x) in d.iter_mut().enumerate() {
+                if k % 2 == 0 && *x == 0.0 {
+                    *x = MIN_DASH_PX;
+                }
+            }
+            stroke.dash = StrokeDash::new(d, st.offset * s);
+        }
+    }
+    stroke
+}
+
+fn paint_of(colour: [f32; 3], opacity: f32) -> Paint<'static> {
+    let mut paint = Paint::default();
+    paint.set_color(
+        Color::from_rgba(
+            colour[0].clamp(0.0, 1.0),
+            colour[1].clamp(0.0, 1.0),
+            colour[2].clamp(0.0, 1.0),
+            opacity.clamp(0.0, 1.0),
+        )
+        .unwrap_or(Color::BLACK),
+    );
+    paint.anti_alias = true;
+    paint
+}
+
+/// Fill (even-odd, so a second contour is a hole), then outline, shape by shape.
+///
+/// `opacity` applies to the two together. A shape with an outline and an opacity
+/// below 1 is drawn on a layer bounded to itself and laid on the page at that
+/// opacity, so the half of the outline over the fill doesn't show darker; any
+/// other shape is drawn straight onto the page.
+fn draw_shapes(pixmap: &mut Pixmap, set: &ShapeSet, canvas: &Canvas) {
+    let s = canvas.scale;
+    for i in 0..set.len() {
+        let finite = |p: &[f32; 2]| p[0].is_finite() && p[1].is_finite();
+        let contours: Vec<&[[f32; 2]]> = set
+            .contours_of(i)
+            .filter(|c| c.len() >= 2 && c.iter().all(finite))
+            .collect();
+        if contours.is_empty() {
+            continue;
+        }
+        let fill_colour = col(&set.fill, i).unwrap_or(canvas.colour);
+        let fill_opacity = col(&set.fill_opacity, i).unwrap_or(1.0).clamp(0.0, 1.0);
+        let opacity = col(&set.opacity, i).unwrap_or(1.0).clamp(0.0, 1.0);
+        let style = set
+            .stroke
+            .as_ref()
+            .and_then(|c| c.get(i))
+            .and_then(|&k| usize::try_from(k).ok())
+            .and_then(|k| set.strokes.get(k));
+        let width = style.and_then(|st| st.width).unwrap_or(canvas.line_width) * s;
+        let outlined = style.is_some() && width > 0.0;
+        let filled = fill_opacity > 0.0 && contours.iter().any(|c| c.len() >= 3);
+        if opacity <= 0.0 || !(outlined || filled) {
+            continue;
+        }
+
+        let grouped = outlined && opacity < 1.0;
+        // The shape's own box, in px, grown for the stroke (miter and caps).
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for p in contours.iter().flat_map(|c| c.iter()) {
+            x0 = x0.min(p[0] * s);
+            y0 = y0.min(p[1] * s);
+            x1 = x1.max(p[0] * s);
+            y1 = y1.max(p[1] * s);
+        }
+        let pad = if outlined { width * 2.0 + 2.0 } else { 2.0 };
+        let bx0 = ((x0 - pad).floor().max(0.0)) as i64;
+        let by0 = ((y0 - pad).floor().max(0.0)) as i64;
+        let bx1 = ((x1 + pad).ceil().min(pixmap.width() as f32)) as i64;
+        let by1 = ((y1 + pad).ceil().min(pixmap.height() as f32)) as i64;
+        if bx0 >= bx1 || by0 >= by1 {
+            continue;
+        }
+        // Each contour is its own path for the outline (dashes start at its
+        // first corner); together they are the fill's.
+        let mut paths = Vec::with_capacity(contours.len());
+        let mut all = PathBuilder::new();
+        for c in &contours {
+            let mut pb = PathBuilder::new();
+            pb.move_to(c[0][0] * s, c[0][1] * s);
+            all.move_to(c[0][0] * s, c[0][1] * s);
+            for v in &c[1..] {
+                pb.line_to(v[0] * s, v[1] * s);
+                all.line_to(v[0] * s, v[1] * s);
+            }
+            pb.close();
+            all.close();
+            paths.extend(pb.finish());
+        }
+        let fill_path = all.finish();
+
+        let mut layer = None;
+        let mut shift = Transform::identity();
+        if grouped {
+            layer = Pixmap::new((bx1 - bx0) as u32, (by1 - by0) as u32);
+            if layer.is_none() {
+                continue;
+            }
+            shift = Transform::from_translate(-bx0 as f32, -by0 as f32);
+        }
+        let target = layer.as_mut().unwrap_or(&mut *pixmap);
+        // Ungrouped, opacity is the alpha; grouped, the layer carries it.
+        let alpha = if grouped { 1.0 } else { opacity };
+        if filled {
+            if let Some(path) = &fill_path {
+                let paint = paint_of(fill_colour, fill_opacity * alpha);
+                target.fill_path(path, &paint, FillRule::EvenOdd, shift, None);
+            }
+        }
+        if outlined {
+            let colour = col(&set.stroke_colour, i).unwrap_or(canvas.colour);
+            let paint = paint_of(colour, alpha);
+            let stroke = build_stroke(style, width, s);
+            for path in &paths {
+                target.stroke_path(path, &paint, &stroke, shift, None);
+            }
+        }
+        if let Some(layer) = layer {
+            let lp = PixmapPaint {
+                opacity,
+                ..PixmapPaint::default()
+            };
+            pixmap.draw_pixmap(
+                bx0 as i32,
+                by0 as i32,
+                layer.as_ref(),
+                &lp,
+                Transform::identity(),
+                None,
+            );
+        }
+    }
 }
 
 fn stroke_lines(pixmap: &mut Pixmap, set: &LineSet, canvas: &Canvas) {
@@ -117,47 +281,9 @@ fn stroke_lines(pixmap: &mut Pixmap, set: &LineSet, canvas: &Canvas) {
         }
         let Some(path) = pb.finish() else { continue };
 
-        let mut stroke = Stroke {
-            width,
-            ..Stroke::default()
-        };
-        if let Some(st) = style {
-            stroke.line_cap = match st.cap {
-                Cap::Butt => LineCap::Butt,
-                Cap::Round => LineCap::Round,
-                Cap::Square => LineCap::Square,
-            };
-            stroke.line_join = match st.join {
-                Join::Miter => LineJoin::Miter,
-                Join::Round => LineJoin::Round,
-                Join::Bevel => LineJoin::Bevel,
-            };
-            if let Some(d) = &st.dash {
-                let mut d: Vec<f32> = d.iter().map(|&x| (x * s).max(0.0)).collect();
-                if d.len() % 2 == 1 {
-                    let again = d.clone();
-                    d.extend(again);
-                }
-                for (k, x) in d.iter_mut().enumerate() {
-                    if k % 2 == 0 && *x == 0.0 {
-                        *x = MIN_DASH_PX;
-                    }
-                }
-                stroke.dash = StrokeDash::new(d, st.offset * s);
-            }
-        }
+        let stroke = build_stroke(style, width, s);
 
-        let mut paint = Paint::default();
-        paint.set_color(
-            Color::from_rgba(
-                colour[0].clamp(0.0, 1.0),
-                colour[1].clamp(0.0, 1.0),
-                colour[2].clamp(0.0, 1.0),
-                opacity.clamp(0.0, 1.0),
-            )
-            .unwrap_or(Color::BLACK),
-        );
-        paint.anti_alias = true;
+        let paint = paint_of(colour, opacity);
         pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
     }
 }
@@ -442,6 +568,7 @@ mod tests {
             ..PointSet::new((0..n).map(|_| [r() * 200.0, r() * 300.0]).collect())
         };
         let g = Geometry {
+            shapes: vec![],
             points: vec![("p".into(), set)],
             lines: vec![],
         };

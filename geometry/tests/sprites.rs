@@ -9,6 +9,7 @@ fn px(buf: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
 
 fn geo(p: PointSet) -> Geometry {
     Geometry {
+        shapes: vec![],
         points: vec![("p".into(), p)],
         lines: vec![],
     }
