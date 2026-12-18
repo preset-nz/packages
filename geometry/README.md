@@ -1,6 +1,6 @@
 # geometry
 
-Geometry for the preset.nz desktop apps: points with columns of attributes, polylines with stroke styles, and their drawing on [`tiny-skia`](https://crates.io/crates/tiny-skia). The first consumer is Oblique's generative sketchbook, where a Python script returns geometry and Rust draws it. Map & Territory can draw the same types.
+Geometry for the preset.nz desktop apps: points with columns of attributes, polylines and closed shapes with stroke styles, and their drawing on [`tiny-skia`](https://crates.io/crates/tiny-skia). The first consumer is Oblique's generative sketchbook, where a Python script returns geometry and Rust draws it. Map & Territory can draw the same types.
 
 Scope: the geometry types and their drawing. Computational geometry (Voronoi, scatter, spatial queries) will land here as well, later. Not in it: a wire format, caches, anything about scripts or Python. A consumer decodes into these types itself.
 
@@ -29,7 +29,8 @@ let rgba = draw(&geometry, &Canvas::new(64, 48)); // straight-alpha RGBA8, 64 * 
 
 Positions, sizes, widths and dash lengths are in page units; `Canvas::scale` is pixels per page unit.
 
-- Lines first, then points; named sets in the order they were added.
+- Shapes first, then lines, then points; named sets in the order they were added.
+- Each shape ([`ShapeSet`]: contours with a per-shape `fill`, `fill_opacity`, `stroke` index, `stroke_colour` and `opacity`) is filled even-odd, so a second contour is a hole, then outlined contour by contour with its stroke style, closed, dashes starting at each contour's first vertex. A stroke index of -1 draws no outline; a `fill_opacity` of 0 draws no fill. `opacity` covers fill and outline together: a shape with an outline and an opacity below 1 is composited on a layer bounded to the shape, so the half of the outline over the fill doesn't show darker. Any other shape is drawn straight onto the page, so thousands of shapes stay cheap.
 - Each line is stroked with `tiny-skia`. Width: the line's `width`, else its stroke's, else `Canvas::line_width`. Colour: the line's, else `Canvas::colour`. A dash of 0 on with a round cap draws dots.
 - Each point stamps a sprite, chosen by its `sprite` column. 0 to 3 are the built-ins ([`Builtin`]: `Dot`, `Streak`, `Ring`, `Puff`), drawn analytically so the bytes are the same everywhere; `Canvas::sprites` follow from 4, and an index past the end draws a dot. `size` is the diameter (a streak's length; a puff's fade-out). `angle` turns a streak or a sprite, in radians, clockwise on a y-down page.
 - A user [`Sprite`] is straight RGBA8, sampled bilinearly from a box-filtered mip chain at the level nearest the stamp's size. It keeps its own colours unless the point has a `colour` or `value`, which multiply it. A built-in takes the point's colour.
@@ -37,4 +38,4 @@ Positions, sizes, widths and dash lengths are in page units; `Canvas::scale` is 
 - `Canvas::stride` n > 1 draws points 0, n, 2n of each set with opacity lifted by `min(n, 8)`, for a rough preview.
 - Stamps blend source-over in point order into an f32 premultiplied buffer, so thousands of stamps at opacity 0.01 don't round away. The buffer is split into 64-row bands drawn on rayon, each band taking its points in order, so the bytes are the same at any thread count. `tiny-skia` is built without its `simd` feature so there is one code path.
 
-`PointSet::validate`, `LineSet::validate` and `Geometry::validate` check column lengths and line starts. `draw` doesn't refuse a malformed set: a short column reads as absent past its end.
+`PointSet::validate`, `LineSet::validate`, `ShapeSet::validate` and `Geometry::validate` check column lengths and starts (a `ShapeSet`'s `contours` and `starts` carry their end). `draw` doesn't refuse a malformed set: a short column reads as absent past its end.
