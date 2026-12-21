@@ -256,6 +256,11 @@ fn is_chat(t: &str) -> bool {
     matches!(t, "llm" | "vlm")
 }
 
+/// A model type that reads images: `vlm` in LM Studio's and oMLX's listings.
+fn is_vision(t: &str) -> bool {
+    t == "vlm"
+}
+
 /// A model type that embeds: LM Studio says `embeddings`, oMLX `embedding`.
 fn is_embedding(t: &str) -> bool {
     matches!(t, "embedding" | "embeddings")
@@ -700,6 +705,14 @@ pub fn model_entries(listing: &Json) -> Vec<ModelEntry> {
     entries(listing, is_chat)
 }
 
+/// The vision models in a listing, for a dropdown of models that describe
+/// images: `vlm` in LM Studio's and oMLX's listings, so text-only, speech and
+/// embedding models are left out. An OpenAI listing has no types, so every
+/// model it names is offered, as for chat.
+pub fn vision_entries(listing: &Json) -> Vec<ModelEntry> {
+    entries(listing, is_vision)
+}
+
 /// The embedding models in a listing, for a search-model dropdown: LM
 /// Studio's type `embeddings`, oMLX's `embedding`. An OpenAI listing has no
 /// types, so every model it names is offered, as for chat.
@@ -748,6 +761,12 @@ impl Http {
     /// the OpenAI one, else none (the dialog then takes a typed name).
     pub fn models(&self) -> Result<Vec<ModelEntry>, String> {
         self.entries(model_entries)
+    }
+
+    /// The vision models the server offers, read the same way as
+    /// [`Http::models`].
+    pub fn vision_models(&self) -> Result<Vec<ModelEntry>, String> {
+        self.entries(vision_entries)
     }
 
     /// The embedding models the server offers, read the same way as
@@ -1303,6 +1322,24 @@ mod tests {
                   "estimated_size": 10_000_000_000u64, "model_type": "vlm" },
             ]
         })
+    }
+
+    #[test]
+    fn vision_entries_keep_only_models_that_read_images() {
+        // oMLX's own shape, from a real server: speech, text and embedding
+        // models sit beside the vision ones.
+        let omlx = json!({ "models": [
+            { "id": "parakeet-unified-en-0.6b-Q8_0", "loaded": false, "model_type": "llm" },
+            { "id": "qwen3-vl-8b-instruct-4bit", "loaded": true, "model_type": "vlm" },
+            { "id": "tts", "loaded": false, "model_type": "audio_tts" },
+            { "id": "qwen3-embedding-0.6b-4bit-dwq", "loaded": true, "model_type": "embedding" },
+        ] });
+        let ids = |e: Vec<ModelEntry>| e.into_iter().map(|m| m.id).collect::<Vec<_>>();
+        assert_eq!(ids(vision_entries(&omlx)), ["qwen3-vl-8b-instruct-4bit"]);
+        assert_eq!(ids(vision_entries(&listing())), ["some/vision"]);
+        // No types: nothing to go by, so all of them.
+        let plain = json!({ "data": [{ "id": "a" }, { "id": "b" }] });
+        assert_eq!(ids(vision_entries(&plain)), ["a", "b"]);
     }
 
     #[test]
