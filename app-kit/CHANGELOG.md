@@ -1,6 +1,12 @@
 # Changelog
 
 Releases up to 0.1.2 are described by their tags and commit messages.
+## 0.1.10 (2026-12-23)
+
+### Features
+
+- show a binding's label in the native menu
+
 ## 0.1.9 (2026-12-09)
 
 ### Fixes
