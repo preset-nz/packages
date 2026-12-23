@@ -30,7 +30,10 @@ export interface CommandSpec {
 /** What the app attaches to a command id: what it does, how it looks, when it is available. */
 export interface Binding {
   icon?: ReactNode
-  /** Only for text that depends on state ("Light mode" / "Dark mode"). Otherwise the table's label shows. */
+  /**
+   * Only for text that depends on state ("Delete Layer" / "Delete Map"): it shows in the menu
+   * and the toolbar. Otherwise the table's label shows.
+   */
   label?: string
   /** Default true. */
   enabled?: boolean
@@ -43,7 +46,10 @@ export interface Binding {
 /** A command bound on both sides: the table's text and shortcut, the app's `run`, icon and gating. */
 export interface Command {
   id: string
+  /** Toolbar text. */
   label: string
+  /** The menu item's text; the item keeps the one it has when this is absent. */
+  menuLabel?: string
   icon: ReactNode
   shortcut?: string
   enabled: boolean
@@ -98,6 +104,8 @@ export function bindCommands(
       {
         id: spec.id,
         label: b.label ?? spec.toolbarLabel ?? spec.label,
+        // never left out: a binding that drops its label gets the table's back
+        menuLabel: b.label ?? spec.label,
         icon: b.icon ?? null,
         shortcut: spec.shortcut ?? undefined,
         enabled: b.enabled ?? true,
@@ -111,7 +119,7 @@ export function bindCommands(
 
 /**
  * The app's whole command wiring in one hook: loads the table, binds it, follows the history,
- * routes text-field undo, and keeps the native menu's enabled and checked state in step.
+ * routes text-field undo, and keeps the native menu's labels, enabled and checked state in step.
  * `bindings` should be memoised; the commands are rebuilt when it changes.
  */
 export function useCommands(bindings: Record<string, Binding>) {

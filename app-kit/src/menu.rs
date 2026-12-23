@@ -9,7 +9,7 @@
 //! - Every other command is offered to the app's `on_command` first (for commands the app
 //!   handles natively, such as opening a window), then forwarded to the main window as a
 //!   `command` event whose payload is the id.
-//! - The webview pushes enabled and checked state back through `app_kit_menu_state`.
+//! - The webview pushes labels, enabled and checked state back through `app_kit_menu_state`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -741,6 +741,8 @@ fn file(id: &str, label: &str, accelerator: &str, section: u8) -> Command {
 #[derive(Deserialize)]
 pub struct CommandState {
     id: String,
+    /// The item's text; None leaves it as it is.
+    label: Option<String>,
     enabled: Option<bool>,
     checked: Option<bool>,
 }
@@ -754,7 +756,7 @@ pub fn app_kit_commands<R: Runtime>(
     kit.table.iter().map(Command::info).collect()
 }
 
-/// The webview's command state: enabled and checked per command id, and whether a text field
+/// The webview's command state: label, enabled and checked per command id, and whether a text field
 /// has focus. Undo and redo are not sent; they follow the history.
 #[tauri::command]
 pub fn app_kit_menu_state<R: Runtime>(
@@ -770,11 +772,17 @@ pub fn app_kit_menu_state<R: Runtime>(
     for s in states {
         match kit.item(&s.id) {
             Some(MenuItemKind::MenuItem(i)) => {
+                if let Some(l) = &s.label {
+                    let _ = i.set_text(literal(l));
+                }
                 if let Some(e) = s.enabled {
                     let _ = i.set_enabled(e);
                 }
             }
             Some(MenuItemKind::Check(i)) => {
+                if let Some(l) = &s.label {
+                    let _ = i.set_text(literal(l));
+                }
                 if let Some(e) = s.enabled {
                     let _ = i.set_enabled(e);
                 }
@@ -843,11 +851,20 @@ fn text_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 #[cfg(test)]
 mod tests {
-    use super::literal;
+    use super::{literal, CommandState};
 
     #[test]
     fn an_ampersand_survives_the_menu() {
         assert_eq!(literal("Quit Map & Territory"), "Quit Map && Territory");
         assert_eq!(literal("Undo New Map"), "Undo New Map");
+    }
+
+    #[test]
+    fn a_state_may_leave_the_label_out() {
+        let read = |s: &str| serde_json::from_str::<CommandState>(s).unwrap();
+        let named = read(r#"{"id":"edit.delete","label":"Delete Layer","enabled":true}"#);
+        assert_eq!(named.label.as_deref(), Some("Delete Layer"));
+        // what an app on an earlier @preset.nz/app-kit sends
+        assert_eq!(read(r#"{"id":"edit.delete","enabled":true}"#).label, None);
     }
 }
