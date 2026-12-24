@@ -16,10 +16,12 @@ struct Out {
 }
 
 /// An empty plugins folder for every test that doesn't install anything, so none of them
-/// reads the real one.
+/// reads the real one. Nothing makes it, so there is nothing to clean up.
 fn no_plugins() -> &'static std::path::Path {
     static EMPTY: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    EMPTY.get_or_init(|| dir().join("plugins"))
+    EMPTY.get_or_init(|| {
+        std::env::temp_dir().join(format!("rhizome-cli-no-plugins-{}", std::process::id()))
+    })
 }
 
 fn rhizome(args: &[&str]) -> Out {
@@ -43,16 +45,45 @@ fn rhizome_in(plugins: &std::path::Path, args: &[&str]) -> Out {
     }
 }
 
-/// A folder of its own under the system temp dir.
-fn dir() -> PathBuf {
+/// A new folder of its own under the system temp dir, removed with everything in it on
+/// drop, also when the test fails.
+struct TempDir(PathBuf);
+
+impl std::ops::Deref for TempDir {
+    type Target = std::path::Path;
+
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl AsRef<std::path::Path> for TempDir {
+    fn as_ref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn dir() -> TempDir {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let d = std::env::temp_dir().join(format!(
-        "rhizome-cli-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::SeqCst)
-    ));
-    fs::create_dir_all(&d).unwrap();
-    d.canonicalize().unwrap()
+    loop {
+        let d = std::env::temp_dir().join(format!(
+            "rhizome-cli-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        // `create_dir` refuses a folder that's there, so drop only removes what was made here.
+        match fs::create_dir(&d) {
+            Ok(()) => return TempDir(d.canonicalize().unwrap()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => panic!("{}: {e}", d.display()),
+        }
+    }
 }
 
 fn s(p: &std::path::Path) -> &str {
@@ -110,6 +141,19 @@ fn write(d: &std::path::Path, name: &str, text: &str) -> String {
 
 fn made_file(d: &std::path::Path, name: &str) -> String {
     write(d, name, &made().serialise_for("synth"))
+}
+
+#[test]
+fn a_temp_folder_is_its_own_and_goes_when_dropped() {
+    let (a, b) = (dir(), dir());
+    let (first, second) = (a.to_path_buf(), b.to_path_buf());
+    assert!(first.is_dir() && second.is_dir());
+    assert_ne!(first, second);
+    fs::write(a.join("kept"), "x").unwrap();
+    drop(a);
+    assert!(!first.exists() && second.is_dir());
+    drop(b);
+    assert!(!second.exists());
 }
 
 #[test]

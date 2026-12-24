@@ -48,16 +48,71 @@ where
     }
 }
 
-/// A file path in a folder of its own, under the system temp dir.
-fn file(name: &str) -> String {
+/// A new folder of its own under the system temp dir, removed with everything in it on
+/// drop, also when the test fails.
+struct TempDir(PathBuf);
+
+impl std::ops::Deref for TempDir {
+    type Target = std::path::Path;
+
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn dir() -> TempDir {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir: PathBuf = std::env::temp_dir().join(format!(
-        "rhizome-pom-cli-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::SeqCst)
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir.join(name).to_str().unwrap().to_string()
+    loop {
+        let d = std::env::temp_dir().join(format!(
+            "rhizome-pom-cli-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        // `create_dir` refuses a folder that's there, so drop only removes what was made here.
+        match fs::create_dir(&d) {
+            Ok(()) => return TempDir(d),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => panic!("{}: {e}", d.display()),
+        }
+    }
+}
+
+/// A file path in a temp folder of its own; the folder goes when this does.
+struct TempFile {
+    path: String,
+    _dir: TempDir,
+}
+
+impl std::ops::Deref for TempFile {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.path
+    }
+}
+
+impl AsRef<std::path::Path> for TempFile {
+    fn as_ref(&self) -> &std::path::Path {
+        self.path.as_ref()
+    }
+}
+
+impl std::fmt::Display for TempFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.path)
+    }
+}
+
+fn file(name: &str) -> TempFile {
+    let dir = dir();
+    let path = dir.join(name).to_str().unwrap().to_string();
+    TempFile { path, _dir: dir }
 }
 
 fn run_line(id: &str, payload: Json) -> String {
@@ -75,7 +130,7 @@ fn script(lines: &[String]) -> String {
     lines.join("\n") + "\n"
 }
 
-fn new_file() -> String {
+fn new_file() -> TempFile {
     let f = file("a.atlas");
     let o = cli(&["new", &f], "");
     assert_eq!(o.code, 0, "{}", o.err);
@@ -370,7 +425,7 @@ fn fixture_run_steps_as_jsonl_give_the_runners_tree() {
 // ---- set ----
 
 /// A map with a terrain, in a file.
-fn with_a_map() -> String {
+fn with_a_map() -> TempFile {
     let f = new_file();
     let o = cli(&["apply", &f, "-"], &build());
     assert_eq!(o.code, 0, "{}", o.err);
@@ -620,7 +675,7 @@ impl ObjectModel for Layers {
     }
 }
 
-fn layers_file() -> String {
+fn layers_file() -> TempFile {
     let f = file("a.layers");
     assert_eq!(cli_on::<Layers>(&["new", &f], "").code, 0);
     let lines: Vec<String> = [
@@ -750,7 +805,7 @@ fn cli_extra(args: &[&str]) -> Out {
     }
 }
 
-fn built() -> String {
+fn built() -> TempFile {
     let f = new_file();
     assert_eq!(cli(&["apply", &f, "-"], &build()).code, 0);
     f
@@ -920,13 +975,9 @@ fn descriptor_takes_the_app_version_and_writes_to_a_file() {
 
 // ---- the plugin bundle ----
 
-fn dir_of(name: &str) -> PathBuf {
-    PathBuf::from(file(name)).parent().unwrap().to_path_buf()
-}
-
 /// `plugin build` of Atlas with the toy app verb, into a fresh folder; returns that folder.
-fn build_atlas(extra_args: &[&str]) -> (PathBuf, Out) {
-    let into = dir_of("bundle");
+fn build_atlas(extra_args: &[&str]) -> (TempDir, Out) {
+    let into = dir();
     let mut args = vec!["plugin", "build", "-o", into.to_str().unwrap()];
     args.extend(extra_args);
     let mut argv = vec!["atlas"];
@@ -1020,7 +1071,7 @@ fn atlas_agents_md_is_pinned() {
 #[test]
 fn agents_md_names_nothing_the_model_did_not() {
     // the same template on another model: its words, none of Atlas's
-    let into = dir_of("bundle-synth");
+    let into = dir();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = rhizome_pom::cli::run::<Synth>(
         "synth",
@@ -1044,7 +1095,7 @@ fn plugin_build_zip_unpacks_to_the_folder() {
     let (into, o) = build_atlas(&["--zip"]);
     assert_eq!(o.code, 0, "{}", o.err);
     assert!(o.out.contains("atlas.rhizome-plugin.zip"), "{}", o.out);
-    let unpacked = dir_of("unzipped");
+    let unpacked = dir();
     rhizome_cli::plugins::unzip(
         &fs::read(into.join("atlas.rhizome-plugin.zip")).unwrap(),
         &unpacked,
@@ -1080,7 +1131,7 @@ fn rhizome(plugins: &std::path::Path, args: &[&str]) -> Out {
 fn an_installed_atlas_plugin_gives_rhizome_the_descriptor_by_itself() {
     let (into, o) = build_atlas(&["--zip", "--app-version", "0.4.0"]);
     assert_eq!(o.code, 0, "{}", o.err);
-    let plugins = dir_of("plugins");
+    let plugins = dir();
     let f = built();
     let node = "/campaigns/west/north";
 
@@ -1188,7 +1239,7 @@ fn plugged_default(args: &[&str], stdin: &str) -> Out {
     cli_plugged(args, stdin, false, &AtomicUsize::new(0))
 }
 
-fn plugged_file() -> String {
+fn plugged_file() -> TempFile {
     let f = file("a.plugged");
     assert_eq!(plugged(&["new", &f], "").code, 0);
     let o = plugged(
@@ -1292,10 +1343,7 @@ fn descriptor_and_plugin_build_use_the_supplied_context() {
     let o = plugged_default(&["descriptor"], "");
     assert!(!o.out.contains("\"blur\""), "{}", o.out);
 
-    let dir = std::path::PathBuf::from(file("x"))
-        .parent()
-        .unwrap()
-        .to_path_buf();
+    let dir = dir();
     let o = plugged(&["plugin", "build", "-o", dir.to_str().unwrap()], "");
     assert_eq!(o.code, 0, "{}", o.err);
     let descriptor =
