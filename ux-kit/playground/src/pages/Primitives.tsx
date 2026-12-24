@@ -117,6 +117,8 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  Tree,
+  type TreeItem,
   useSnackbar,
 } from "@preset.nz/ux-kit"
 import { type ReactNode, useEffect, useRef, useState } from "react"
@@ -238,6 +240,68 @@ function ToggleDemo() {
         </ToggleGroup>
       </Demo>
     </>
+  )
+}
+
+const TREE: TreeItem[] = [
+  {
+    id: "set",
+    label: "Set",
+    icon: <Icons.TreeStructureIcon />,
+    visible: true,
+    children: [
+      {
+        id: "group",
+        label: "Group",
+        detail: "2 items",
+        visible: true,
+        children: [
+          { id: "one", label: "One", visible: true },
+          { id: "two", label: "Two", visible: true },
+        ],
+      },
+      { id: "driver", label: "Driver", detail: "1 linked" },
+    ],
+  },
+  { id: "settings", label: "Settings", icon: <Icons.SlidersHorizontalIcon />, renamable: false },
+]
+
+/** Applies `change` to the row with `id`, wherever it is. */
+const patchItem = (items: readonly TreeItem[], id: string, change: Partial<TreeItem>): TreeItem[] =>
+  items.map((item) => ({
+    ...item,
+    ...(item.id === id ? change : null),
+    children: item.children && patchItem(item.children, id, change),
+  }))
+
+function TreeDemo() {
+  const [items, setItems] = useState(TREE)
+  const [selected, setSelected] = useState<string[]>(["one"])
+  const [collapsed, setCollapsed] = useState<string[]>([])
+  return (
+    <Demo name={`Tree: ${selected.join(",") || "nothing"} selected`}>
+      <Tree
+        aria-label="Things"
+        className="w-64 rounded-md border border-border p-1"
+        items={items}
+        selected={selected}
+        onSelectedChange={setSelected}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        onVisibleChange={(id, visible) => setItems((now) => patchItem(now, id, { visible }))}
+        onRename={(id, label) => setItems((now) => patchItem(now, id, { label }))}
+        menu={({ ids, rename }) => (
+          <>
+            <ContextMenuItem disabled={!rename} onClick={rename}>
+              Rename
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => setSelected([])}>
+              Deselect {ids.length === 1 ? "row" : `${ids.length} rows`}
+            </ContextMenuItem>
+          </>
+        )}
+      />
+    </Demo>
   )
 }
 
@@ -406,6 +470,7 @@ function Overlays() {
           </DialogContent>
         </Dialog>
       </Demo>
+      <TreeDemo />
       <ConfirmDemo />
       <DownloadDemo />
       <Demo name="Sheet">

@@ -30,6 +30,37 @@ The frame of an image-library window, in the main export. The kit draws the shap
 | `QuickView` | A near-fullscreen preview over the library, like Quick Look. `items`, `index`, `onClose`, `onIndexChange`, `title(item)` and `renderItem(item)`. Esc and Space close, Left and Right step |
 | `usePanelState` | A side panel's width and collapsed flag over state you own: `usePanelState([state, setState], { min, max, default })`. The pair can come from `usePersistedState`. Spread the `panelProps` it returns onto `SidePanel` |
 
+## Tree
+
+Nested rows with folding, several rows selected, rename in place, an eye and a context menu. The host owns the items, the selection and what is folded; the Tree keeps only focus and the rename field.
+
+```tsx
+<Tree
+  aria-label="Things"
+  items={items} // { id, label, icon?, detail?, visible?, renamable?, title?, children? }
+  selected={selected}
+  onSelectedChange={setSelected}
+  collapsed={collapsed}
+  onCollapsedChange={setCollapsed}
+  onVisibleChange={(id, visible) => …}
+  onRename={(id, label) => …}
+  menu={({ ids, rename }) => <ContextMenuItem onClick={rename}>Rename</ContextMenuItem>}
+/>
+```
+
+| Prop | Notes |
+|---|---|
+| `items` | Ids are unique across the whole tree. `visible` gives a row an eye; `false` also dims what is under it. `detail` is the quiet trailing text |
+| `selected`, `onSelectedChange` | Ids. Click, Cmd-click and Shift-click as in Finder; a range covers the rows in view. Folding doesn't change the selection |
+| `collapsed`, `onCollapsedChange` | The folded ids, so a new row is open. `treeAncestors(items, id)` says what to take out to reveal a row |
+| `onVisibleChange`, `onRename` | Without them the eyes are disabled and nothing renames |
+| `menu` | `ContextMenuItem`s for `{ item, ids, rename }`; `ids` is what the command acts on |
+| `multiple`, `typeAhead` | Both on. Turn `typeAhead` off where the app has bare-letter shortcuts |
+| `onKeyDown` | Sees every key first, for Delete and the like; `preventDefault` to replace the Tree's own |
+| `ref` | `rename(id)` for Edit > Rename, and `focus(id?)` |
+
+Keys: Up and Down (Shift extends), Right and Left (open, close, child, parent), Home, End, Enter or F2 to rename, Escape to cancel, and typing to jump to a name. Keys with Cmd, Ctrl or Alt are left to the app. There is no drag and no virtualisation.
+
 ## Graphics
 
 `@preset.nz/ux-kit/graphics` is a separate subpath for canvas drawing: `CurveEditor` and its edit helpers, the ADSR and levels curves, and `Histogram`.

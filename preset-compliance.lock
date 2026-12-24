@@ -39,7 +39,7 @@ sha256 = "3c2a0534a9a2df38df377ce0c741190bd6038c3a3e465abec33406bba5691252"
 [[inputs]]
 path = "pnpm-lock.yaml"
 ecosystem = "pnpm"
-sha256 = "dc28be242655919c1dd4dcdea6a09409b5b81507819b09b349b6ecaeadee9b80"
+sha256 = "9099b1aad6001f2c598590c19fa7822654cbabff97dec93da74e8f701dd5d16e"
 
 [[inputs]]
 path = "preferences/Cargo.toml"

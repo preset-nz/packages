@@ -15,11 +15,12 @@ install:
 dev:
     pnpm --dir playground tauri dev
 
-# Typecheck, Biome (lint and format check).
+# Typecheck, Biome (lint and format check), vitest (jsdom).
 [group('quality')]
 check-kit:
     ./node_modules/.bin/tsc --noEmit
     ./node_modules/.bin/biome check .
+    ./node_modules/.bin/vitest run
 
 # Typecheck the playground (it also typechecks the kit source it imports).
 [group('quality')]
