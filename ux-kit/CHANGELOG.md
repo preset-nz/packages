@@ -1,3 +1,9 @@
+## 0.1.7 (2026-12-24)
+
+### Features
+
+- Tree, nested rows with several selected
+
 ## 0.1.6 (2026-12-12)
 
 ### Fixes
