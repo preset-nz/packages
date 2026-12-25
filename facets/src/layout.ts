@@ -12,11 +12,16 @@ export const useLabelLayout = () => useContext(LabelLayoutContext)
 /** The CSS variable that holds the label column's width in `"column"` layout. Set on the panel root. */
 export const LABEL_WIDTH_VAR = "--facets-label-w"
 
-/** The grid every `"column"` row sits on: the label, then the control. */
-export const COLUMN_ROW = `grid min-h-8 grid-cols-[var(${LABEL_WIDTH_VAR})_minmax(0,1fr)] items-center gap-x-3`
+/**
+ * The grid every `"column"` row sits on: the label, then the control. Written out, variable name
+ * and all: Tailwind reads the source as text, so a class built from a value gets no rule.
+ * The row has the labels' font size because the column's width is in `ch`, which is measured here.
+ */
+export const COLUMN_ROW =
+  "grid min-h-8 grid-cols-[var(--facets-label-w)_minmax(0,1fr)] items-center gap-x-3 text-[11px]"
 
 /** A field's help in `"column"` layout: the same columns, the text under the control. */
-export const HELP_ROW = `grid grid-cols-[var(${LABEL_WIDTH_VAR})_minmax(0,1fr)] gap-x-3`
+export const HELP_ROW = "grid grid-cols-[var(--facets-label-w)_minmax(0,1fr)] gap-x-3 text-[11px]"
 
 /**
  * One width for every number field in a panel, whatever its label: the box is this wide in a label

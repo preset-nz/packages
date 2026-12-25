@@ -179,8 +179,8 @@ labels go.
 
 | Value | Labels | Numbers |
 |---|---|---|
-| `"auto"` (default) | Above their control; a checkbox's beside it | The label is the scrub handle, inside the box |
-| `"column"` | One shared column to the left, truncated with the full text as a tooltip; controls start on one edge | Label in the column (still the scrub handle), number right-aligned, `suffix` as a muted unit |
+| `"auto"` | Above their control; a checkbox's beside it | The label is the scrub handle, inside the box |
+| `"column"` (default) | One shared column to the left, truncated with the full text as a tooltip; controls start on one edge | Label in the column (still the scrub handle), number right-aligned, `suffix` as a muted unit |
 | `"stacked"` | All above their control | Label above the box, `suffix` as a unit |
 
 In `"column"` the label column's width is one CSS variable on the panel root
