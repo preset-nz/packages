@@ -6,11 +6,11 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "df8d93d3fa24983af164a80d9c51aa7036d011720eb78d6876ac811c75070bb0"
+sha256 = "ac1677d51be55573237d4f2c378380fd11672e3ade3e843a7535e666dcc4bedc"
 
 [[inputs]]
 path = "Cargo.toml"
-sha256 = "2931a0a616e758bc4011c0857d640851c9d7f62b4bebf63accda95d85c0af5c6"
+sha256 = "fe4745696f712af07f90d4be38c85be1fb24bfc6b5f33dc37bcbe3664f6c093e"
 
 [[inputs]]
 path = "agent-kit/Cargo.toml"
@@ -23,6 +23,10 @@ sha256 = "61f10568db548c19c76684eab9cebedf350684ac491b0c978e5150e73e1b962d"
 [[inputs]]
 path = "geometry/Cargo.toml"
 sha256 = "77665be1a649ab71e28d9e3edd9b14bfd39f173f213f528a6095ad57d60debf4"
+
+[[inputs]]
+path = "image/Cargo.toml"
+sha256 = "1027f9a98eb8c96661106a3aabfe5134548cc733671252c448c77c53a2616fd5"
 
 [[inputs]]
 path = "math/Cargo.toml"
@@ -248,6 +252,14 @@ name = "bit-vec"
 version = "0.10.2"
 source = "registry"
 declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "bit_field"
+version = "0.10.4"
+source = "registry"
+declared = "MIT OR Apache-2.0"
 scope = "shipped"
 
 [[packages]]
@@ -588,6 +600,14 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "crunchy"
+version = "0.2.4"
+source = "registry"
+declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "crypto-common"
 version = "0.2.2"
 source = "registry"
@@ -840,6 +860,14 @@ name = "event-listener-strategy"
 version = "0.5.4"
 source = "registry"
 declared = "Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "exr"
+version = "1.74.3"
+source = "registry"
+declared = "BSD-3-Clause"
 scope = "shipped"
 
 [[packages]]
@@ -1169,6 +1197,14 @@ version = "0.19.0"
 source = "registry"
 declared = "MIT"
 scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
+name = "half"
+version = "2.7.1"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
@@ -1628,6 +1664,14 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "lebe"
+version = "0.5.3"
+source = "registry"
+declared = "BSD-3-Clause"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "libappindicator"
 version = "0.10.0"
 source = "registry"
@@ -1785,6 +1829,22 @@ version = "0.22.0"
 source = "registry"
 declared = "Apache-2.0 OR MIT"
 scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "multiversion"
+version = "0.8.1"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "multiversion-macros"
+version = "0.8.1"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
@@ -2844,6 +2904,14 @@ scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
+name = "target-features"
+version = "0.1.6"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "target-lexicon"
 version = "0.13.5"
 source = "registry"
@@ -3780,6 +3848,22 @@ scope = "build"
 
 [[packages]]
 ecosystem = "cargo"
+name = "zerocopy"
+version = "0.8.66"
+source = "registry"
+declared = "BSD-2-Clause OR Apache-2.0 OR MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "zerocopy-derive"
+version = "0.8.66"
+source = "registry"
+declared = "BSD-2-Clause OR Apache-2.0 OR MIT"
+scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
 name = "zerofrom"
 version = "0.1.8"
 source = "registry"
@@ -3840,6 +3924,14 @@ name = "zmij"
 version = "1.0.23"
 source = "registry"
 declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "zune-inflate"
+version = "0.2.56"
+source = "registry"
+declared = "MIT OR Apache-2.0 OR Zlib"
 scope = "shipped"
 
 [[packages]]

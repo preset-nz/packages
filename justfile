@@ -7,6 +7,7 @@ mod app-kit
 mod demo-kit
 mod facets
 mod geometry
+mod image
 mod math
 mod modifiers
 mod preferences
