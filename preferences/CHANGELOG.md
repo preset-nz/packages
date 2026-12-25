@@ -1,6 +1,12 @@
 # Changelog
 
 Releases up to 0.1.1 are described by their tags and commit messages.
+## 0.2.1 (2026-12-25)
+
+### Fixes
+
+- field labels keep the line height they inherit
+
 ## 0.2.0 (2026-11-11)
 
 ### Breaking Changes
