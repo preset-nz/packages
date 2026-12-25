@@ -1,6 +1,12 @@
 # Changelog
 
 Releases up to 0.1.2 are described by their tags and commit messages.
+## 0.1.11 (2026-12-25)
+
+### Features
+
+- let an app take Edit > Select All
+
 ## 0.1.10 (2026-12-23)
 
 ### Features
