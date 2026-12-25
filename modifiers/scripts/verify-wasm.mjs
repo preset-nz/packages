@@ -1,7 +1,7 @@
 // Loads the wasm32 build of preset-modifiers (wasm-check/) and holds it to the
 // native results: Oblique's kernel bytes for every fixture config, the resolved
 // specs (cos/sin, cross geometry, offsets) bit for bit, the mark-id checksums,
-// and a crop equal to the full render. Run by `just check-wasm`.
+// a crop equal to the full render, and the noise fixtures. Run by `just check-wasm`.
 import fs from "node:fs";
 
 const here = new URL("..", import.meta.url).pathname;
@@ -105,6 +105,24 @@ console.log("specs identical:", specs.length - specBad, "of", specs.length);
       check(diff === 0, "crop != full for " + p.pattern + " scale " + scale + " (" + diff + " px)");
     }
   }
+}
+
+// 4. Noise: every fixture point, bit for bit.
+{
+  let total = 0, same = 0;
+  for (const c of JSON.parse(read("noise.json")).cases) {
+    const n = c.points.length;
+    const seed = new TextEncoder().encode(c.seed);
+    const le = Buffer.from(c.points.flat().join(""), "hex").swap64();
+    const points = new Float64Array(le.buffer.slice(le.byteOffset, le.byteOffset + le.length));
+    const sp = put(seed), pp = put(points), op = ex.alloc(n * 16);
+    ex.noise(sp, seed.length, c.dim, pp, n, op);
+    const got = Buffer.from(new Uint8Array(ex.memory.buffer.slice(op, op + n * 16))).swap64().toString("hex");
+    const want = [...c.raw, ...c.normalized];
+    want.forEach((w, i) => { total++; same += got.slice(i * 16, i * 16 + 16) === w; });
+  }
+  check(same === total, "noise differs from native");
+  console.log("noise values identical:", same, "of", total);
 }
 
 if (bad.length) { console.log(bad.length, "FAILED"); process.exit(1); }

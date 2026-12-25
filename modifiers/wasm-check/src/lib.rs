@@ -6,6 +6,7 @@
 //! output buffers into memory, calls `hatch`, and re-reads `memory.buffer`.
 
 use preset_modifiers::hatch::{self as h, Coverage, Frame, Hatch, Pattern, Precision};
+use preset_modifiers::noise::Perlin;
 
 /// A leaked, 8-byte aligned, zeroed buffer of at least `bytes` bytes.
 #[no_mangle]
@@ -95,4 +96,33 @@ pub unsafe extern "C" fn spec_dump(params_ptr: *const f64, out_ptr: *mut f64, ca
     assert!(dump.len() <= cap, "spec dump does not fit");
     std::slice::from_raw_parts_mut(out_ptr, dump.len()).copy_from_slice(&dump);
     dump.len()
+}
+
+/// `n` points of `dim` coordinates each at `points_ptr`, sampled with the seed
+/// text at `seed_ptr`: writes `n` raw values, then `n` normalised ones.
+///
+/// # Safety
+/// Every pointer must come from `alloc`: `seed_len` bytes of UTF-8, `n * dim`
+/// f64s of points and room for `2 * n` f64s out.
+#[no_mangle]
+pub unsafe extern "C" fn noise(
+    seed_ptr: *const u8,
+    seed_len: usize,
+    dim: usize,
+    points_ptr: *const f64,
+    n: usize,
+    out_ptr: *mut f64,
+) {
+    let seed = std::str::from_utf8(std::slice::from_raw_parts(seed_ptr, seed_len));
+    let noise = Perlin::new(seed.expect("a UTF-8 seed"));
+    let points = std::slice::from_raw_parts(points_ptr, n * dim);
+    let (raw, normalized) = std::slice::from_raw_parts_mut(out_ptr, 2 * n).split_at_mut(n);
+    for (i, p) in points.chunks_exact(dim).enumerate() {
+        (raw[i], normalized[i]) = match *p {
+            [x] => (noise.noise_1d(x), noise.normalized_1d(x)),
+            [x, y] => (noise.noise_2d(x, y), noise.normalized_2d(x, y)),
+            [x, y, z] => (noise.noise_3d(x, y, z), noise.normalized_3d(x, y, z)),
+            _ => unreachable!("one to three coordinates"),
+        };
+    }
 }

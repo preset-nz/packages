@@ -2,7 +2,10 @@
 
 Shared Rust modifiers for the preset.nz desktop apps: the maths of an effect over a buffer, run natively and as wasm32 with the same bytes out. Oblique calls it through PyO3 and Map & Territory runs it in its render worker.
 
-The first module is `hatch`: redraw a tone field as lines, dashes, crosses or stipple whose density follows the darkness.
+Two modules:
+
+- `hatch`: redraw a tone field as lines, dashes, crosses or stipple whose density follows the darkness.
+- `noise`: seeded Perlin noise in 1D, 2D and 3D, Map & Territory's. A seed is text, and a whole-number seed is its decimal text. Raw values are in -1..1, with 0..1 forms. It needs neither feature.
 
 ```toml
 [dependencies]
@@ -27,7 +30,14 @@ let mut cov = vec![0f64; w * h];
 hatch(&tone, w, h, &spec, &Frame::IDENTITY, Coverage::F64(&mut cov), Some(&mut marks));
 ```
 
-## Notes
+```rust
+use preset_modifiers::noise::Perlin;
+
+let v = Perlin::new("forest").noise_2d(0.3, 1.7);
+assert!((-1.0..=1.0).contains(&v));
+```
+
+## Hatch notes
 
 - **Frame.** `paper = origin + pixel / scale`. The lattice lives in the global raster, so a crop hatched with `Frame::shifted` equals the same pixels of the full render, bit for bit. Lines and dashes read each pixel's own tone; stipple and crosses read it at cell centres, so give a crop `Spec::tone_margin(scale)` pixels of tone past every pixel you need. A centre outside the raster reads the nearest edge pixel.
 - **Mark ids.** `hatch` can write, per pixel, the id of the mark that inks it most (0 where none). Ids hash the seed and what identifies a mark: layer and line for lines, plus the dash for dashes, layer and cell for crosses and stipple. Asking for them never changes coverage.
