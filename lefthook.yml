@@ -48,6 +48,10 @@ pre-commit:
       root: "geometry/"
       glob: "*.rs"
       run: rustfmt --edition 2021 --check {staged_files}
+    rustfmt-image:
+      root: "image/"
+      glob: "*.rs"
+      run: rustfmt --edition 2021 --check {staged_files}
     rustfmt-math:
       root: "math/"
       glob: "*.rs"

@@ -44,6 +44,14 @@ versioned_files = [
 changelog = "geometry/CHANGELOG.md"
 scopes = ["geometry"]
 
+[packages.image]
+versioned_files = [
+    "image/Cargo.toml",
+    { path = "Cargo.lock", dependency = "preset-image" },
+]
+changelog = "image/CHANGELOG.md"
+scopes = ["image"]
+
 [packages.math]
 versioned_files = [
     "math/Cargo.toml",

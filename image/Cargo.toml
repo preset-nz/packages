@@ -1,0 +1,22 @@
+[package]
+name = "preset-image"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "One EXR file with named channels for the preset.nz desktop apps: a picture, its masks and its depth."
+repository = "https://github.com/preset-nz/packages"
+readme = "README.md"
+keywords = ["exr", "openexr", "mask", "depth", "channels"]
+categories = ["graphics", "multimedia::images"]
+include = ["/src/**/*.rs", "/README.md", "/LICENSE"]
+
+[lib]
+name = "preset_image"
+
+[dependencies]
+# Directly, not through `image`, whose exr feature keeps only R, G, B and A.
+exr = "1.74"
+thiserror = "2"
+
+[dev-dependencies]
+png = "0.18"
