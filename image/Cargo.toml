@@ -3,7 +3,7 @@ name = "preset-image"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "One EXR file with named channels for the preset.nz desktop apps: a picture, its masks and its depth."
+description = "Pictures for the preset.nz desktop apps: one EXR with a picture, its masks and its depth, and reading PNG and JPEG files."
 repository = "https://github.com/preset-nz/packages"
 readme = "README.md"
 keywords = ["exr", "openexr", "mask", "depth", "channels"]
@@ -13,10 +13,24 @@ include = ["/src/**/*.rs", "/README.md", "/LICENSE"]
 [lib]
 name = "preset_image"
 
+[features]
+# Reading PNG and JPEG files. Off unless asked for, so a program that only
+# handles EXR doesn't compile the decoders.
+png-jpeg = ["dep:image", "dep:moxcms"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[test]]
+name = "file"
+required-features = ["png-jpeg"]
+
 [dependencies]
 # Directly, not through `image`, whose exr feature keeps only R, G, B and A.
 exr = "1.74"
 thiserror = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"], optional = true }
+moxcms = { version = "0.8", optional = true }
 
 [dev-dependencies]
 png = "0.18"

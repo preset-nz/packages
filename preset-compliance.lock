@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "ac1677d51be55573237d4f2c378380fd11672e3ade3e843a7535e666dcc4bedc"
+sha256 = "bbf77af8bafa320d248a29c6ab6543f620cccca9df6aabb14a87b8f0180a0a14"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -26,7 +26,7 @@ sha256 = "77665be1a649ab71e28d9e3edd9b14bfd39f173f213f528a6095ad57d60debf4"
 
 [[inputs]]
 path = "image/Cargo.toml"
-sha256 = "1027f9a98eb8c96661106a3aabfe5134548cc733671252c448c77c53a2616fd5"
+sha256 = "059312792ed76d7f3222f0a98537c0fc81246856ba47c7d87e8f891e075339d7"
 
 [[inputs]]
 path = "math/Cargo.toml"
@@ -333,6 +333,14 @@ version = "1.5.0"
 source = "registry"
 declared = "Unlicense OR MIT"
 scope = "build"
+
+[[packages]]
+ecosystem = "cargo"
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry"
+declared = "Unlicense OR MIT"
+scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
@@ -1456,6 +1464,14 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "image"
+version = "0.25.10"
+source = "registry"
+declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "indexmap"
 version = "1.9.3"
 source = "registry"
@@ -1820,6 +1836,14 @@ name = "mio"
 version = "1.2.5"
 source = "registry"
 declared = "MIT"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "moxcms"
+version = "0.8.2"
+source = "registry"
+declared = "BSD-3-Clause OR Apache-2.0"
 scope = "shipped"
 
 [[packages]]
@@ -2308,6 +2332,14 @@ name = "proc-macro2"
 version = "1.0.107"
 source = "registry"
 declared = "MIT OR Apache-2.0"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "pxfm"
+version = "0.2.4"
+source = "registry"
+declared = "BSD-3-Clause OR Apache-2.0"
 scope = "shipped"
 
 [[packages]]
@@ -3928,8 +3960,24 @@ scope = "shipped"
 
 [[packages]]
 ecosystem = "cargo"
+name = "zune-core"
+version = "0.5.6"
+source = "registry"
+declared = "MIT OR Apache-2.0 OR Zlib"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
 name = "zune-inflate"
 version = "0.2.56"
+source = "registry"
+declared = "MIT OR Apache-2.0 OR Zlib"
+scope = "shipped"
+
+[[packages]]
+ecosystem = "cargo"
+name = "zune-jpeg"
+version = "0.5.19"
 source = "registry"
 declared = "MIT OR Apache-2.0 OR Zlib"
 scope = "shipped"

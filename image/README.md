@@ -1,6 +1,6 @@
 # image
 
-One EXR file with named channels: a picture, its masks and its depth. Fault writes it, Strata shows it and Oblique imports it, and this crate is the one place that says what each channel means. Pure Rust, on the [`exr`](https://crates.io/crates/exr) crate.
+One EXR file with named channels: a picture, its masks and its depth. Fault writes it, Strata shows it and Oblique imports it, and this crate is the one place that says what each channel means. Pure Rust, on the [`exr`](https://crates.io/crates/exr) crate. With the `png-jpeg` feature it also [reads PNG and JPEG files](#png-and-jpeg-files), so every app reads a picture the same way.
 
 ```toml
 [dependencies]
@@ -50,3 +50,26 @@ An 8-bit picture comes back exactly wherever alpha is above 0. At alpha 0 the co
 ## Files from other programs
 
 Channels the crate doesn't know are listed and readable, `beauty.R` and the like included. Files with several parts, deep data or chroma subsampling give `Error::Unsupported`; damaged files give `Error::Damaged`. A picture may have up to 8192 × 8192 pixels in all (`MAX_PIXELS`), and larger headers are refused before anything is allocated.
+
+## PNG and JPEG files
+
+```toml
+[dependencies]
+preset-image = { version = "0.1", features = ["png-jpeg"] }
+```
+
+The feature is off unless asked for, so a program that only handles EXR doesn't compile the decoders.
+
+| To | Call |
+|---|---|
+| Get a file's picture as 8-bit sRGB RGBA, straight alpha | `read_image_file(bytes)` |
+| Get its width and height without decoding pixels | `image_file_dimensions(bytes)` |
+
+Both take the file's bytes, and give the size as the picture is seen: turned by its EXIF orientation. What comes back is the same `Rgba8` the EXR side uses.
+
+- A colour profile is converted to sRGB, and colours outside sRGB are clipped. A grey profile is applied to an 8-bit grey picture and ignored on a 16-bit one. A profile that can't be read is ignored.
+- A PNG with `gAMA` and no profile or `sRGB` chunk is converted from that gamma, in the primaries of `cHRM` if it has one.
+- 16-bit samples are rounded to 8 bits.
+- A file cut short, a CMYK JPEG, any other format and a picture over 16384 × 16384 pixels in all (`MAX_FILE_PIXELS`) are refused, each with its own `FileError`. `image_file_dimensions` reads headers only, so it can't tell that a file is cut short.
+
+The rules come from Oblique, which measured them against what a webview shows.

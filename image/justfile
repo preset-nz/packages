@@ -17,8 +17,15 @@ install:
 check:
     cargo fmt --check -p preset-image
     cargo clippy -p preset-image --all-targets -- -D warnings
+    cargo clippy -p preset-image --all-targets --all-features -- -D warnings
     cargo test -p preset-image
+    cargo test -p preset-image --all-features
 
 [group('quality')]
 fmt:
     cargo fmt -p preset-image
+
+# Rewrite the test pictures. Their bytes differ between machines, so they're committed.
+[group('build')]
+pictures:
+    uv run tests/make_pictures.py
