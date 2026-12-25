@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "bbf77af8bafa320d248a29c6ab6543f620cccca9df6aabb14a87b8f0180a0a14"
+sha256 = "c03f7d6088a94a05869d6efa625e183634b795e8767c4d80893424de817a6219"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -34,7 +34,7 @@ sha256 = "8bcade62d21686790537c7f4178bd985818a0390dc46f9ac6f991f6209ba3b53"
 
 [[inputs]]
 path = "modifiers/Cargo.toml"
-sha256 = "bab0128500321a30c336da22a0873775552c0748af9a2932751912c577bb1c65"
+sha256 = "6fafeb651b4eb8afd139cf941dd6ea65d41057c02188c4a1cf9a11a7c0d6146e"
 
 [[inputs]]
 path = "modifiers/wasm-check/Cargo.toml"
