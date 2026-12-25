@@ -43,3 +43,9 @@ fmt:
 fixtures oblique="~/rhizomatic-preset/worktrees/oblique/main":
     {{ oblique }}/sidecar/.venv/bin/python -I scripts/gen_fixtures.py {{ oblique }}/sidecar
     UPDATE_MARKS=1 cargo test -p preset-modifiers --release --test fixtures
+
+# Regenerate fixtures/noise.json from Map & Territory's own noise (only reads it).
+# A moved bit changes saved maps: the crate has to follow it on purpose.
+[group('quality')]
+noise-fixtures app="~/rhizomatic-preset/worktrees/map-and-territory/main":
+    node scripts/gen_noise_fixtures.mjs {{ app }}
