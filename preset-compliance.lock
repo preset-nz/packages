@@ -6,7 +6,7 @@ version = 1
 [[inputs]]
 path = "Cargo.lock"
 ecosystem = "cargo"
-sha256 = "c03f7d6088a94a05869d6efa625e183634b795e8767c4d80893424de817a6219"
+sha256 = "8955c60d1c163a3a6a0fd3d3e7205d086046b938105edc9298235418069d5122"
 
 [[inputs]]
 path = "Cargo.toml"
@@ -14,7 +14,7 @@ sha256 = "fe4745696f712af07f90d4be38c85be1fb24bfc6b5f33dc37bcbe3664f6c093e"
 
 [[inputs]]
 path = "agent-kit/Cargo.toml"
-sha256 = "0c695e15c607b8f8181ac585f32d7f13b899ec7d9aac53425b7c600b0d5c80bf"
+sha256 = "6fb588c8da31a67ff27df40bb8f199c1bea337c185b9eda370f622ef42e12ae7"
 
 [[inputs]]
 path = "app-kit/Cargo.toml"
