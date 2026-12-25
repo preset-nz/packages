@@ -3,8 +3,9 @@
 //! `projects/app-kit/design/menu-config.md`.
 //!
 //! Only on and off: labels, accelerators and positions belong to the standard. A missing key
-//! takes the default (on for the document commands and Settings); an unknown key is an error,
-//! so a typo fails the app's own test instead of silently doing nothing.
+//! takes the default (on for the document commands and Settings, off for the opt-in
+//! `edit.select_all`); an unknown key is an error, so a typo fails the app's own test instead
+//! of silently doing nothing.
 
 use serde::Deserialize;
 
@@ -63,11 +64,21 @@ impl Default for AppSlots {
     }
 }
 
+/// Opt-in Edit slots. Off keeps the platform's own item.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct EditSlots {
+    /// Select All is the app's command `edit.select_all` outside text fields, in place of the
+    /// predefined item. In a text field it still selects the field's text.
+    pub select_all: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct MenuConfig {
     pub file: FileSlots,
     pub app: AppSlots,
+    pub edit: EditSlots,
 }
 
 impl MenuConfig {
@@ -96,6 +107,15 @@ mod tests {
         .unwrap();
         assert!(c.file.document_slots_on().is_empty());
         assert_eq!(MenuConfig::default().file.document_slots_on().len(), 6);
+    }
+
+    #[test]
+    fn select_all_is_opt_in() {
+        assert!(!MenuConfig::default().edit.select_all);
+        assert!(!MenuConfig::parse("[file]\n").unwrap().edit.select_all);
+        let c = MenuConfig::parse("[edit]\nselect_all = true\n").unwrap();
+        assert!(c.edit.select_all);
+        assert!(MenuConfig::parse("[edit]\nselectall = true\n").is_err());
     }
 
     #[test]
