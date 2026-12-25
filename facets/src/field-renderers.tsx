@@ -40,10 +40,14 @@ import type {
   VectorFieldDef,
 } from "./types"
 
-/** A read-only value at the height of an editable row, so read-only and editable panels line up. */
+/**
+ * A read-only value at the height of an editable row, so read-only and editable panels line up.
+ * The padding centres one line in that height, level with the label beside it. A line breaks
+ * between words, and inside one only when it's longer than the line (a path).
+ */
 export function ReadOnlyText({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-8 px-0 py-1 text-xs text-foreground tabular-nums break-all">
+    <div className="min-h-8 px-0 py-2 text-xs text-foreground tabular-nums wrap-anywhere">
       {children}
     </div>
   )

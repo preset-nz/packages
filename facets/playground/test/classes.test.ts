@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { build } from "vite"
 import { describe, expect, it } from "vitest"
-import { COLUMN_ROW, HELP_ROW } from "../../src/layout"
+import { COLUMN_ROW, HELP_ROW, labelColumnWidth } from "../../src/layout"
 
 // jsdom lays nothing out, so the other tests can't see a class that no rule was
 // made for. Tailwind reads the source as text: a class put together in code is
@@ -37,11 +37,22 @@ describe("the classes a host's Tailwind makes from the package", () => {
     const css = await hostCss()
     // COLUMN_ROW and HELP_ROW: the label's width, then the control.
     expect(css).toMatch(/grid-template-columns:\s*var\(--facets-label-w\)\s+minmax\(0,\s*1fr\)/)
+    // ReadOnlyText: breaks between words, not at any letter.
+    expect(css).toMatch(/overflow-wrap:\s*anywhere/)
   }, 30_000)
 
   // The width is in `ch`, measured in the row's font: at the host's 16px, 16ch
   // of 11px labels took most of a narrow panel.
   it("measures the label column in the labels' font size", () => {
     for (const row of [COLUMN_ROW, HELP_ROW]) expect(row.split(" ")).toContain("text-[11px]")
+  })
+
+  const named = (label: string) => [{ kind: "text" as const, id: "a", label, path: "a" }]
+  it("fits the longest label, and lets one past 16 letters have a third of a wide panel", () => {
+    expect(labelColumnWidth(named("Size"))).toBe("8ch")
+    expect(labelColumnWidth(named("Source filename"))).toBe("15ch")
+    expect(labelColumnWidth(named("Describe new images automatically"))).toBe(
+      "clamp(16ch, 35%, 33ch)",
+    )
   })
 })

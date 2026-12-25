@@ -184,7 +184,7 @@ labels go.
 | `"stacked"` | All above their control | Label above the box, `suffix` as a unit |
 
 In `"column"` the label column's width is one CSS variable on the panel root
-(`--facets-label-w`), set from the longest label (8ch to 16ch) or from the
+(`--facets-label-w`), set from the longest label (8ch to 16ch, up to 35% of a wide panel) or from the
 `labelWidth` prop. A vector keeps its axis labels inside its slots, so its
 fields share the column the scalars start on. A paired row (`[a, b]`) draws one
 field per row, and a slider shows its value to the right. A custom renderer
