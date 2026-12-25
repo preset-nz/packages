@@ -63,7 +63,7 @@ interface PropertyPanelProps {
    * ignores it.
    */
   labelLayout?: LabelLayout
-  /** `"column"` only: the label column's width as a CSS length. Default: fits the longest label, 8ch to 16ch. */
+  /** `"column"` only: the label column's width as a CSS length. Default: fits the longest label, 8ch to 16ch, more in a wide panel. */
   labelWidth?: string
   /**
    * The open page's id, for a host that remembers it. Omit it and the panel

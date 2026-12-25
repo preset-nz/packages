@@ -33,8 +33,9 @@ export const NUMBER_WIDTH_INSIDE = "w-44 ml-auto"
 
 /**
  * One width for the whole panel: the longest label among the fields the view draws, in `ch`,
- * kept between 8 and 16 so one long label doesn't squeeze every control. A longer label
- * truncates, with its full text as a tooltip.
+ * at least 8. Past 16 it takes at most 35% of the row, so a long label shows in full in a wide
+ * panel (a settings window) and doesn't squeeze every control in a narrow one. What still
+ * doesn't fit truncates, with its full text as a tooltip.
  */
 export function labelColumnWidth(fields: FieldDef[]): string {
   const longest = fields.reduce(
@@ -42,5 +43,5 @@ export function labelColumnWidth(fields: FieldDef[]): string {
       f.kind === "separator" || f.kind === "label" ? n : Math.max(n, (f.label ?? f.id).length),
     0,
   )
-  return `${Math.min(16, Math.max(8, longest))}ch`
+  return longest > 16 ? `clamp(16ch, 35%, ${longest}ch)` : `${Math.max(8, longest)}ch`
 }
