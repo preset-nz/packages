@@ -1,5 +1,8 @@
 //! One EXR file with named channels: a picture, its masks and its depth.
 //!
+//! With the `png-jpeg` feature it also reads ordinary picture files, PNG and
+//! JPEG, the same way for every app: `read_image_file`.
+//!
 //! # What the channels hold
 //!
 //! | Name | Holds | Stored as |
@@ -29,10 +32,14 @@
 //! # Ok::<(), preset_image::Error>(())
 //! ```
 
+#[cfg(feature = "png-jpeg")]
+mod file;
 mod picture;
 mod read;
 mod write;
 
+#[cfg(feature = "png-jpeg")]
+pub use file::{image_file_dimensions, read_image_file, FileError, MAX_FILE_PIXELS};
 pub use picture::{picture_channels, read_picture, thumbnail, Rgba8};
 pub use read::{info, read, read_channel, ChannelInfo, Info, Sample};
 pub use write::write;
@@ -42,7 +49,7 @@ pub const MASK: &str = "mask";
 /// Depth: near is 1, far is 0.
 pub const DEPTH: &str = "depth";
 
-/// The most pixels in a picture, 8192 × 8192.
+/// The most pixels in an EXR's picture, 8192 × 8192.
 pub const MAX_PIXELS: u64 = 1 << 26;
 /// The most channels in a file.
 pub const MAX_CHANNELS: usize = 1024;
