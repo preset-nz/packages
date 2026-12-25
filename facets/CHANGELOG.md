@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.5 (2026-12-25)
+
+### Fixes
+
+- line read-only values up with their labels
+
 ## 0.3.4 (2026-12-25)
 
 ### Fixes
