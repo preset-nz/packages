@@ -6,6 +6,9 @@
 //! - Undo, Redo and (opt-in) Settings are built in. Undo and Redo run the [`History`] and are
 //!   titled and gated from it; while a text field has focus they become plain "Undo" and
 //!   "Redo" and fire `text-undo` at the focused window instead of touching the document.
+//! - Select All is the platform's own item, unless the menu config turns `edit.select_all` on.
+//!   Then it is the app's command, except in a text field or another window, where it still
+//!   sends the native `selectAll:`.
 //! - Every other command is offered to the app's `on_command` first (for commands the app
 //!   handles natively, such as opening a window), then forwarded to the main window as a
 //!   `command` event whose payload is the id.
@@ -21,7 +24,7 @@ use tauri::menu::{
     AboutMetadata, CheckMenuItem, ContextMenu, IsMenuItem, Menu, MenuItem, MenuItemKind,
     PredefinedMenuItem, Submenu,
 };
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, Window};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, Window, WindowEvent};
 
 use crate::command::{Command, CommandInfo, Kind, MenuName};
 use crate::config::MenuConfig;
@@ -45,6 +48,7 @@ pub const DOCUMENT_EVENT: &str = "app-kit://document";
 const UNDO: &str = "edit.undo";
 const REDO: &str = "edit.redo";
 const SETTINGS: &str = "app.settings";
+const SELECT_ALL: &str = "edit.select_all";
 
 type OnCommand<R> = Box<dyn Fn(&AppHandle<R>, &str) -> bool + Send + Sync>;
 type Read<R> = Box<dyn Fn(&AppHandle<R>) -> HistoryState + Send + Sync>;
@@ -74,6 +78,11 @@ pub struct Kit<R: Runtime> {
     /// Whether a text field has focus in the webview (reported through `app_kit_menu_state`).
     text_focus: AtomicBool,
     pub(crate) main_window: String,
+    /// The menu config turned `edit.select_all` on: Select All is the app's command.
+    app_select_all: bool,
+    /// The enabled state the webview last reported for it.
+    select_all_enabled: AtomicBool,
+    main_focused: AtomicBool,
     on_command: Option<OnCommand<R>>,
     read: Read<R>,
     undo: Step<R>,
@@ -254,6 +263,7 @@ impl<R: Runtime> AppKit<R> {
         let slots = config.as_ref().map(|c| c.file.clone()).unwrap_or_default();
         let settings = self.settings || config.as_ref().is_some_and(|c| c.app.settings);
         let has_document = doc.is_some();
+        let app_select_all = config.as_ref().is_some_and(|c| c.edit.select_all);
         let mut table = vec![
             Command::item(UNDO, "Undo")
                 .accelerator("CmdOrCtrl+Z")
@@ -300,11 +310,25 @@ impl<R: Runtime> AppKit<R> {
                     .section(0),
             );
         }
+        if app_select_all {
+            if self.commands.iter().any(|c| c.id == SELECT_ALL) {
+                return Err(config_error(format!(
+                    "menu config: edit.select_all adds `{SELECT_ALL}`; don't declare it too"
+                )));
+            }
+            // In the table for the webview to bind; its item takes the predefined one's place.
+            table.push(
+                Command::item(SELECT_ALL, "Select All")
+                    .accelerator("CmdOrCtrl+A")
+                    .menu(MenuName::Edit),
+            );
+        }
         table.extend(self.commands);
 
         let mut items = HashMap::new();
         let mut placed: Placed<Slot<R>> = HashMap::new();
         let mut domains: Vec<String> = Vec::new();
+        let mut select_all: Option<Item<R>> = None;
         for c in &table {
             let accel = c.accelerator.as_deref();
             let (kind, boxed): (MenuItemKind<R>, Item<R>) = match c.kind {
@@ -325,6 +349,10 @@ impl<R: Runtime> AppKit<R> {
                 }
             };
             items.insert(c.id.clone(), kind);
+            if app_select_all && c.id == SELECT_ALL {
+                select_all = Some(boxed);
+                continue;
+            }
             let domain = (c.menu == MenuName::Domain).then(|| c.domain.clone().unwrap_or_default());
             if let Some(d) = &domain {
                 if !domains.contains(d) {
@@ -391,6 +419,10 @@ impl<R: Runtime> AppKit<R> {
             ],
         )?;
         let file_menu = assemble(app, "File", vec![], take(MenuName::File), vec![])?;
+        let select_all: Item<R> = match select_all {
+            Some(item) => item,
+            None => Box::new(PredefinedMenuItem::select_all(app, None)?),
+        };
         let edit_menu = assemble(
             app,
             "Edit",
@@ -400,7 +432,7 @@ impl<R: Runtime> AppKit<R> {
                 Box::new(PredefinedMenuItem::cut(app, None)?),
                 Box::new(PredefinedMenuItem::copy(app, None)?),
                 Box::new(PredefinedMenuItem::paste(app, None)?),
-                Box::new(PredefinedMenuItem::select_all(app, None)?),
+                select_all,
             ]],
         )?;
         let view_menu = assemble(
@@ -451,6 +483,9 @@ impl<R: Runtime> AppKit<R> {
             items: Mutex::new(items),
             text_focus: AtomicBool::new(false),
             main_window: self.main_window,
+            app_select_all,
+            select_all_enabled: AtomicBool::new(true),
+            main_focused: AtomicBool::new(true),
             on_command: self.on_command,
             read: Box::new(|app| HistoryState::of(&*app.state::<H>())),
             undo: Box::new(|app| app.state::<H>().undo(app)),
@@ -468,6 +503,9 @@ impl<R: Runtime> AppKit<R> {
         app.set_menu(menu)?;
         refresh_recents(app);
         refresh_history(app);
+        if app_select_all {
+            watch_main_focus::<R>(app);
+        }
 
         app.on_menu_event(|handle, event| {
             let id = event.id().0.as_str();
@@ -496,6 +534,17 @@ impl<R: Runtime> AppKit<R> {
                         refresh_history(handle);
                     }
                 }
+                SELECT_ALL
+                    if kit.app_select_all
+                        && select_all_is_native(
+                            kit.text_focus.load(Ordering::Relaxed),
+                            handle
+                                .get_webview_window(&kit.main_window)
+                                .is_some_and(|w| w.is_focused().unwrap_or(false)),
+                        ) =>
+                {
+                    native_select_all(handle);
+                }
                 id if crate::paths::path_menu_chosen(id) => {}
                 id if guard::command(handle, id) => {}
                 id => {
@@ -507,6 +556,79 @@ impl<R: Runtime> AppKit<R> {
             }
         });
         Ok(())
+    }
+}
+
+/// Whether an app's Select All goes to whatever has the focus natively instead of to the app:
+/// a text field, or anything that isn't the main window (another window, a file panel).
+fn select_all_is_native(text_focus: bool, main_focused: bool) -> bool {
+    text_focus || !main_focused
+}
+
+/// The app's binding gates the item only where the app's handler would run.
+fn select_all_enabled(text_focus: bool, main_focused: bool, app_enabled: bool) -> bool {
+    select_all_is_native(text_focus, main_focused) || app_enabled
+}
+
+fn refresh_select_all<R: Runtime>(app: &AppHandle<R>) {
+    let Some(kit) = app.try_state::<Kit<R>>() else {
+        return;
+    };
+    if !kit.app_select_all {
+        return;
+    }
+    let enabled = select_all_enabled(
+        kit.text_focus.load(Ordering::Relaxed),
+        kit.main_focused.load(Ordering::Relaxed),
+        kit.select_all_enabled.load(Ordering::Relaxed),
+    );
+    if let Some(item) = kit.item(SELECT_ALL).as_ref().and_then(|i| i.as_menuitem()) {
+        let _ = item.set_enabled(enabled);
+    }
+}
+
+/// While another window or a panel has the focus, Select All is for it: keep the item enabled.
+fn watch_main_focus<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(&app.state::<Kit<R>>().main_window) else {
+        return;
+    };
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Focused(focused) = event {
+            if let Some(kit) = handle.try_state::<Kit<R>>() {
+                kit.main_focused.store(*focused, Ordering::Relaxed);
+                refresh_select_all(&handle);
+            }
+        }
+    });
+}
+
+/// What the predefined Select All does: `selectAll:` down the responder chain.
+#[cfg(target_os = "macos")]
+fn native_select_all<R: Runtime>(app: &AppHandle<R>) {
+    let _ = app.run_on_main_thread(|| {
+        let Some(mtm) = objc2::MainThreadMarker::new() else {
+            return;
+        };
+        // SAFETY: `selectAll:` takes the sender alone, and nil is a valid sender and target.
+        unsafe {
+            objc2_app_kit::NSApplication::sharedApplication(mtm).sendAction_to_from(
+                objc2::sel!(selectAll:),
+                None,
+                None,
+            );
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn native_select_all<R: Runtime>(app: &AppHandle<R>) {
+    let focused = app
+        .webview_windows()
+        .into_values()
+        .find(|w| w.is_focused().unwrap_or(false));
+    if let Some(window) = focused {
+        let _ = window.eval("document.execCommand('selectAll')");
     }
 }
 
@@ -769,7 +891,13 @@ pub fn app_kit_menu_state<R: Runtime>(
         kit.text_focus.store(t, Ordering::Relaxed);
         refresh_history(&app);
     }
-    for s in states {
+    for mut s in states {
+        if kit.app_select_all && s.id == SELECT_ALL {
+            // Kept, and applied by `refresh_select_all`, which knows about the focus.
+            if let Some(e) = s.enabled.take() {
+                kit.select_all_enabled.store(e, Ordering::Relaxed);
+            }
+        }
         match kit.item(&s.id) {
             Some(MenuItemKind::MenuItem(i)) => {
                 if let Some(l) = &s.label {
@@ -793,6 +921,7 @@ pub fn app_kit_menu_state<R: Runtime>(
             _ => {}
         }
     }
+    refresh_select_all(&app);
 }
 
 /// The document as it stands: name, path, unsaved, window title.
@@ -851,12 +980,25 @@ fn text_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{literal, CommandState};
+    use super::{literal, select_all_enabled, select_all_is_native, CommandState};
 
     #[test]
     fn an_ampersand_survives_the_menu() {
         assert_eq!(literal("Quit Map & Territory"), "Quit Map && Territory");
         assert_eq!(literal("Undo New Map"), "Undo New Map");
+    }
+
+    #[test]
+    fn select_all_follows_the_focus() {
+        // (text field, main window focused)
+        assert!(!select_all_is_native(false, true));
+        assert!(select_all_is_native(true, true));
+        assert!(select_all_is_native(false, false));
+        // the app's binding gates the item only where its handler would run
+        assert!(!select_all_enabled(false, true, false));
+        assert!(select_all_enabled(false, true, true));
+        assert!(select_all_enabled(true, true, false));
+        assert!(select_all_enabled(false, false, false));
     }
 
     #[test]
