@@ -17,6 +17,7 @@ install:
 [group('quality')]
 check:
     ./node_modules/.bin/tsc --noEmit
+    just playground-check
     ./node_modules/.bin/biome check .
     node scripts/check-schema.ts
     just test

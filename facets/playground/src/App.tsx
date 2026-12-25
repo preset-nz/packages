@@ -183,7 +183,8 @@ export function App() {
       made.field,
     )
     applySchema(schema, made.field.id)
-    if ("path" in made.field) {
+    // A custom field may hold no value.
+    if ("path" in made.field && made.field.path !== undefined) {
       setValueText(pretty({ ...valuesRef.current, [made.field.path]: made.value }))
     }
   }
