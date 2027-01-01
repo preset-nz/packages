@@ -119,6 +119,7 @@ import {
   TooltipTrigger,
   Tree,
   type TreeItem,
+  type TreeMove,
   useSnackbar,
 } from "@preset.nz/ux-kit"
 import { type ReactNode, useEffect, useRef, useState } from "react"
@@ -274,6 +275,34 @@ const patchItem = (items: readonly TreeItem[], id: string, change: Partial<TreeI
     children: item.children && patchItem(item.children, id, change),
   }))
 
+/** The items after a move: what a host does with `onMove`. */
+const moveItems = (items: readonly TreeItem[], { ids, parentId, beforeId }: TreeMove) => {
+  const moved = new Map<string, TreeItem>()
+  const take = (list: readonly TreeItem[]): TreeItem[] =>
+    list.flatMap((item) => {
+      const kept = { ...item, children: item.children && take(item.children) }
+      if (!ids.includes(item.id)) return [kept]
+      moved.set(item.id, kept)
+      return []
+    })
+  const put = (list: TreeItem[]) => {
+    const at = list.findIndex((item) => item.id === beforeId)
+    const rows = ids.flatMap((id) => moved.get(id) ?? [])
+    list.splice(at === -1 ? list.length : at, 0, ...rows)
+    return list
+  }
+  const into = (list: TreeItem[]): TreeItem[] =>
+    list.map((item) => ({
+      ...item,
+      children:
+        item.id === parentId
+          ? put([...(item.children ?? [])])
+          : item.children && into([...item.children]),
+    }))
+  const rest = take(items)
+  return parentId === undefined ? put(rest) : into(rest)
+}
+
 function TreeDemo() {
   const [items, setItems] = useState(TREE)
   const [selected, setSelected] = useState<string[]>(["one"])
@@ -290,6 +319,7 @@ function TreeDemo() {
         onCollapsedChange={setCollapsed}
         onVisibleChange={(id, visible) => setItems((now) => patchItem(now, id, { visible }))}
         onRename={(id, label) => setItems((now) => patchItem(now, id, { label }))}
+        onMove={(move) => setItems((now) => moveItems(now, move))}
         menu={({ ids, rename }) => (
           <>
             <ContextMenuItem disabled={!rename} onClick={rename}>

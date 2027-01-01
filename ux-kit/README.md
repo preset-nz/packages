@@ -44,6 +44,7 @@ Nested rows with folding, several rows selected, rename in place, an eye and a c
   onCollapsedChange={setCollapsed}
   onVisibleChange={(id, visible) => …}
   onRename={(id, label) => …}
+  onMove={({ ids, parentId, beforeId }) => …} // turns row dragging on
   menu={({ ids, rename }) => <ContextMenuItem onClick={rename}>Rename</ContextMenuItem>}
 />
 ```
@@ -54,12 +55,16 @@ Nested rows with folding, several rows selected, rename in place, an eye and a c
 | `selected`, `onSelectedChange` | Ids. Click, Cmd-click and Shift-click as in Finder; a range covers the rows in view. Folding doesn't change the selection |
 | `collapsed`, `onCollapsedChange` | The folded ids, so a new row is open. `treeAncestors(items, id)` says what to take out to reveal a row |
 | `onVisibleChange`, `onRename` | Without them the eyes are disabled and nothing renames |
+| `onMove` | Turns row dragging on. The Tree moves nothing: it reports `{ ids, parentId, beforeId }` (type `TreeMove`) and you change `items`. `parentId` undefined is the top level, `beforeId` undefined is the end. A row takes rows inside it when it has `children`, so give an empty group `children: []` |
+| `canDrag`, `canDrop` | `canDrag(item)` says which rows can be picked up, `canDrop(move)` which drops are allowed; a refused one shows in red and reports nothing. Both default to all. `canDrop` runs on pointer moves, so keep it cheap |
 | `menu` | `ContextMenuItem`s for `{ item, ids, rename }`; `ids` is what the command acts on |
 | `multiple`, `typeAhead` | Both on. Turn `typeAhead` off where the app has bare-letter shortcuts |
 | `onKeyDown` | Sees every key first, for Delete and the like; `preventDefault` to replace the Tree's own |
 | `ref` | `rename(id)` for Edit > Rename, and `focus(id?)` |
 
-Keys: Up and Down (Shift extends), Right and Left (open, close, child, parent), Home, End, Enter or F2 to rename, Escape to cancel, and typing to jump to a name. Keys with Cmd, Ctrl or Alt are left to the app. There is no drag and no virtualisation.
+Keys: Up and Down (Shift extends), Right and Left (open, close, child, parent), Home, End, Enter or F2 to rename, Escape to cancel, and typing to jump to a name. Keys with Cmd, Ctrl or Alt are left to the app. There is no virtualisation.
+
+Dragging (with `onMove`): a line between rows reorders, and a ring around a group puts the rows inside it. Below the last row of a group, move left to step out a level. Dragging a selected row takes the whole selection in tree order. Resting on a folded group opens it, and Escape cancels. It uses pointer events, so it works in a Tauri window that takes file drops. It doesn't scroll the list by itself; the wheel works during a drag.
 
 ## Graphics
 
