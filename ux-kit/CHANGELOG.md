@@ -1,3 +1,9 @@
+## 0.1.8 (2027-01-01)
+
+### Features
+
+- tree — drag rows to reorder and regroup
+
 ## 0.1.7 (2026-12-24)
 
 ### Features
