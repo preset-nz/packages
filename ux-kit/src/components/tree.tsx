@@ -2,8 +2,10 @@ import { CaretDownIcon, CaretRightIcon, EyeIcon, EyeSlashIcon } from "@phosphor-
 import * as React from "react"
 
 import { rangeIds, type TreeItem, type TreeRow, treeAncestors, visibleRows } from "../lib/tree"
+import type { DropTarget, TreeMove } from "../lib/tree-drag"
 import { cn } from "../lib/utils"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./context-menu"
+import { useTreeDrag } from "./use-tree-drag"
 
 // Tree: nested rows with folding, several rows selected, rename in place, an eye and a context
 // menu. Controlled: the host owns the items, the selection and what is folded, and each `visible`.
@@ -11,8 +13,10 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./context-m
 //
 // Keys (ux-patterns.md § Tree): Up and Down move, with Shift they extend; Right opens or goes to
 // the first child, Left closes or goes to the parent; Home and End; Enter or F2 rename, Escape
-// cancels; typing jumps to a name. Anything with Cmd, Ctrl or Alt is left for the menu. No drag
-// and no virtualisation; the rows are a flat list so both can be added.
+// cancels; typing jumps to a name. Anything with Cmd, Ctrl or Alt is left for the menu.
+//
+// Drag: only with `onMove`, and the Tree moves nothing itself (see use-tree-drag.ts). No
+// virtualisation; the rows are a flat list so it can be added.
 
 // Geometry, in px. A row is 28 tall; each level steps in by INDENT.
 const PAD = 4
@@ -48,6 +52,15 @@ interface TreeProps
   onVisibleChange?: (id: string, visible: boolean) => void
   /** Without it nothing renames. Called with a trimmed name that differs and isn't empty. */
   onRename?: (id: string, label: string) => void
+  /**
+   * Turns dragging rows on. Called when rows are let go somewhere that changes their place.
+   * A row takes rows inside it when it has `children`, even an empty list.
+   */
+  onMove?: (move: TreeMove) => void
+  /** Which rows may be dragged. All, without it. */
+  canDrag?: (item: TreeItem) => boolean
+  /** Which drops are allowed. All, without it; never into a moved row or under one. */
+  canDrop?: (move: TreeMove) => boolean
   /** A row's context menu: `ContextMenuItem`s. Return null for no menu. */
   menu?: (context: TreeMenuContext) => React.ReactNode
   /** `false` allows one selected row at most. */
@@ -72,6 +85,9 @@ function Tree({
   onCollapsedChange,
   onVisibleChange,
   onRename,
+  onMove,
+  canDrag,
+  canDrop,
   menu,
   multiple = true,
   typeAhead = true,
@@ -171,6 +187,22 @@ function Tree({
       if (target !== undefined) focusRow(target)
     },
   }))
+
+  const { drag, onPointerDown } = useTreeDrag({
+    rowsRef: rootRef,
+    items,
+    rows,
+    selected,
+    canDrag,
+    canDrop,
+    onMove,
+    open: (id) => {
+      if (collapsed.includes(id)) setOpen(id, true)
+    },
+    pad: PAD,
+    indent: INDENT,
+    rowHeight: ROW_HEIGHT,
+  })
 
   // The focused row can go: deleted, or folded away by a click on an arrow. Keep the keyboard
   // in the tree, on the nearest ancestor still shown, else on the row now in its place.
@@ -294,6 +326,7 @@ function Tree({
           data-slot="tree-rows"
           className="flex flex-col"
           onKeyDown={handleKeyDown}
+          onPointerDown={onMove ? onPointerDown : undefined}
           onFocus={(event) => {
             onFocus?.(event)
             focusWithinRef.current = true
@@ -315,6 +348,10 @@ function Tree({
                 row={row}
                 eyeColumn={eyes}
                 selected={isSelected}
+                dragging={drag !== null}
+                dragged={drag?.ids.has(id) ?? false}
+                drop={drag?.target?.rowId === id ? drag.target : undefined}
+                refusing={drag?.target?.refused ?? false}
                 tabStop={tabStopId === id}
                 renaming={renaming === id}
                 rowRef={(element) => {
@@ -346,6 +383,11 @@ interface RowProps {
   row: TreeRow
   eyeColumn: boolean
   selected: boolean
+  /** A drag is running, and `dragged` when this row is part of it. */
+  dragging: boolean
+  dragged: boolean
+  drop: DropTarget | undefined
+  refusing: boolean
   tabStop: boolean
   renaming: boolean
   rowRef: React.RefCallback<HTMLDivElement>
@@ -371,6 +413,10 @@ function Row({
   row,
   eyeColumn,
   selected,
+  dragging,
+  dragged,
+  drop,
+  refusing,
   tabStop,
   renaming,
   rowRef,
@@ -400,6 +446,9 @@ function Row({
       data-tree-id={item.id}
       data-selected={selected ? "" : undefined}
       data-dimmed={dimmed ? "" : undefined}
+      data-dragged={dragged ? "" : undefined}
+      data-drop={drop?.position}
+      data-drop-refused={drop?.refused ? "" : undefined}
       aria-labelledby={item.detail == null ? labelId : `${labelId} ${detailId}`}
       aria-description={dimmed ? "Hidden" : undefined}
       aria-level={level + 1}
@@ -412,7 +461,14 @@ function Row({
       style={{ paddingLeft: PAD + level * INDENT, height: ROW_HEIGHT }}
       className={cn(
         "selectable group relative flex shrink-0 cursor-default items-center gap-1.5 rounded-sm pr-1 text-sm outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-        !selected && "hover:bg-sidebar-accent/50",
+        !selected && !dragging && "hover:bg-sidebar-accent/50",
+        dragging && (refusing ? "cursor-not-allowed" : "cursor-grabbing"),
+        // Not the row itself: the drop line it may carry stays at full strength.
+        dragged && "[&>*:not([data-slot=tree-drop-line])]:opacity-50",
+        drop?.position === "inside" &&
+          (drop.refused
+            ? "ring-2 ring-destructive ring-inset"
+            : "bg-sidebar-accent ring-2 ring-ring ring-inset"),
       )}
       onClick={onClick}
       onDoubleClick={(event) => {
@@ -424,6 +480,7 @@ function Row({
       }}
     >
       {level > 0 ? <Guides row={row} /> : null}
+      {drop && drop.position !== "inside" ? <DropLine drop={drop} /> : null}
       {hasChildren ? (
         <button
           {...ownClick}
@@ -514,6 +571,23 @@ function Row({
   )
 }
 
+/** Where the dragged rows would go between two rows, indented to the level they would have. */
+function DropLine({ drop }: { drop: DropTarget }) {
+  return (
+    <span
+      aria-hidden
+      data-slot="tree-drop-line"
+      data-level={drop.level}
+      className={cn(
+        "pointer-events-none absolute right-1 z-10 h-0.5 rounded-full",
+        drop.position === "before" ? "-top-px" : "-bottom-px",
+        drop.refused ? "bg-destructive" : "bg-ring",
+      )}
+      style={{ left: PAD + drop.level * INDENT }}
+    />
+  )
+}
+
 /** The lines from a parent's arrow to its children, with an elbow into this row. */
 function Guides({ row }: { row: TreeRow }) {
   const { level, guides, hasChildren } = row
@@ -600,5 +674,5 @@ function RenameField({
   )
 }
 
-export type { TreeHandle, TreeItem, TreeMenuContext, TreeProps }
+export type { TreeHandle, TreeItem, TreeMenuContext, TreeMove, TreeProps }
 export { Tree, treeAncestors }
