@@ -14,7 +14,7 @@ Swift tools in `swift/`, built to `../target/demo/`:
 | `light` | `light`: a recording light in the menu bar. stdin: `rec <step>` (red), `drive <step>` (amber, driving without recording), `idle <step>` (grey), `quit`. The title shows seconds since the last line, with `?` past 30 s. `Tools.display_restored()` keeps it on for a run; `Take` and `Tools.status()` feed it |
 | `label` | `label <text> <out.png> <height px> [background hex\|-] [text hex] [font] [font file\|-] [tracking em]`: a caption plate as a PNG. A font file is registered for `label` alone (never installed); an unknown font name fails rather than falling back |
 
-`demokit/` is Python 3.11+, standard library only: `Tools` (the tools and System Events menus, `stage`, `relaunch`, `display_restored`), `Take` (records, and writes `<out>.json`) and `edit` (cuts the take).
+`demokit/` is Python 3.11+, standard library only but for the clip checker: `Tools` (the tools and System Events menus, `stage`, `relaunch`, `display_restored`), `Take` (records, and writes `<out>.json`) and `edit` (cuts the take).
 
 ## How an app calls it
 
@@ -86,3 +86,5 @@ Each wait is sped up under its own `▶▶ 6×  <label>` plate and is a chapter 
 ## Recipes
 
 `just demo-kit::build` compiles the tools when their source is newer. `just demo-kit::check` typechecks the Swift and runs the Python tests (`unittest`, no ffmpeg).
+
+`just demo-kit::check-clip <clip.mp4> [--bar 1.6]` checks a finished clip: length, loudness and peak, black stretches, hard cuts, and flashing by the broadcast rule (no more than three flashes in a second over a quarter of the picture). It exits 1 over the limit. It needs `uv` and `ffmpeg`, and it's our own meter, not a certified test.

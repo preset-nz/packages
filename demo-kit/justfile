@@ -15,6 +15,11 @@ build:
       [ ../target/demo/$t -nt swift/$t.swift ] || swiftc -O swift/$t.swift -o ../target/demo/$t
     done
 
+# Flashing, loudness, black stretches and hard cuts of a finished clip; fails over 3 flashes a second. `--bar 1.6` lists the flashing bar by bar
+[group('quality')]
+check-clip clip *flags:
+    PYTHONPATH="{{justfile_directory()}}" uv run -q --no-project --with numpy python -m demokit.check_clip "$(cd '{{invocation_directory()}}' && realpath '{{clip}}')" {{flags}}
+
 # Typecheck every Swift tool (on macOS), then the Python tests (no ffmpeg needed)
 [group('quality')]
 check:
@@ -28,4 +33,9 @@ check:
     else
       echo "demo-kit: Swift typecheck skipped, not macOS"
     fi
-    python3 -m unittest discover -s tests
+    # the clip checker's tests need numpy, which a bare python3 doesn't have
+    if command -v uv >/dev/null; then
+      uv run -q --no-project --with numpy python -m unittest discover -s tests
+    else
+      python3 -m unittest discover -s tests
+    fi
